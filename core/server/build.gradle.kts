@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "io.github.intelgigabyte.xiaomitool.core.server"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 30

@@ -296,8 +296,8 @@ $yesInput | & $sdkManagerBat --sdk_root="$androidSdk" --licenses | Out-Null
 
 $packages = @(
     "platform-tools",
-    "platforms;android-35",
-    "build-tools;35.0.0"
+    "platforms;android-36",
+    "build-tools;36.0.0"
 )
 Write-Host "Installing: $($packages -join ', ')"
 $yesInput | & $sdkManagerBat --sdk_root="$androidSdk" $packages
@@ -306,7 +306,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Add-ToUserPath (Join-Path $androidSdk "platform-tools")
-Add-ToUserPath (Join-Path $androidSdk "build-tools\35.0.0")
+Add-ToUserPath (Join-Path $androidSdk "build-tools\36.0.0")
 Refresh-SessionPath
 
 # 7. Final verification
@@ -318,7 +318,7 @@ $checks = @(
     @{ Name = "keytool"; Cmd = { if (Get-Command keytool -ErrorAction SilentlyContinue) { "OK ($((Get-Command keytool).Source))" } else { throw "missing" } } },
     @{ Name = "sdkmanager"; Cmd = { & $sdkManagerBat --version } },
     @{ Name = "adb"; Cmd = { & (Join-Path $androidSdk "platform-tools\adb.exe") version | Select-Object -First 1 } },
-    @{ Name = "apksigner"; Cmd = { & (Join-Path $androidSdk "build-tools\35.0.0\apksigner.bat") --version } }
+    @{ Name = "apksigner"; Cmd = { & (Join-Path $androidSdk "build-tools\36.0.0\apksigner.bat") --version } }
 )
 
 foreach ($c in $checks) {

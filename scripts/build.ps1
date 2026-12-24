@@ -35,12 +35,26 @@ function Refresh-Env {
 Refresh-Env
 
 # Ensure toolchain is available
-$apksigner = if ($env:ANDROID_HOME) { Join-Path $env:ANDROID_HOME "build-tools\35.0.0\apksigner.bat" } else { "" }
-if (-not (Get-Command java -ErrorAction SilentlyContinue) -or -not $env:ANDROID_HOME -or -not (Test-Path $apksigner)) {
+function Find-ApkSigner {
+    param([string]$SdkRoot)
+    if (-not $SdkRoot) { return "" }
+    $btDir = Join-Path $SdkRoot "build-tools"
+    if (-not (Test-Path $btDir)) { return "" }
+    $cand = Get-ChildItem -Path $btDir -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "apksigner.bat" } |
+        Where-Object { Test-Path $_ } |
+        Select-Object -First 1
+    if ($cand) { return $cand }
+    return ""
+}
+
+$apksigner = Find-ApkSigner -SdkRoot $env:ANDROID_HOME
+if (-not (Get-Command java -ErrorAction SilentlyContinue) -or -not $env:ANDROID_HOME -or -not $apksigner) {
     Write-Host "Missing build tools detected; running setup-env.ps1 ..." -ForegroundColor Yellow
     & (Join-Path $scriptDir "setup-env.ps1") -SkipPython
     Refresh-Env
-    $apksigner = Join-Path $env:ANDROID_HOME "build-tools\35.0.0\apksigner.bat"
+    $apksigner = Find-ApkSigner -SdkRoot $env:ANDROID_HOME
 }
 
 Push-Location $repoRoot

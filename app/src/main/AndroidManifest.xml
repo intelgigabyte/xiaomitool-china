@@ -5,12 +5,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- Android 11+ package visibility for local GMS & Android Auto diagnostics -->
+    <!-- Android 11-17 package visibility for local GMS, Android Auto & Xiaomi CarWith diagnostics -->
     <queries>
         <package android:name="com.google.android.gms" />
         <package android:name="com.google.android.gsf" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.miui.carlink" />
     </queries>
 
     <application

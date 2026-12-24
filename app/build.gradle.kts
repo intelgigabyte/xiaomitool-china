@@ -93,12 +93,12 @@ if (isReleaseBuildRequested && releaseSigningData == null) {
 
 android {
     namespace = "io.github.intelgigabyte.xiaomitool"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.intelgigabyte.xiaomitool"
+        applicationId = "com.manhdung.xiaomitool"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
 

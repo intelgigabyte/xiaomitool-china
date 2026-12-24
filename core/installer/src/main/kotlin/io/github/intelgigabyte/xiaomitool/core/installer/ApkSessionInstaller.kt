@@ -309,8 +309,9 @@ class ApkSessionInstaller @Inject constructor(
     companion object {
         // Official Google signing certificate SHA-256 digests (GMS / Maps / Play / Android Auto)
         val KNOWN_GOOGLE_CERT_SHA256 = setOf(
+            "fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf", // Android Auto (CN=gearhead, Google Inc.)
             "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83", // Google Play Services / Maps
-            "7ce83c1b71f3d572fed04c8d40c5cb10ff75e6d87d9df2fbd53f0468c2905053", // Android Auto (Gearhead)
+            "7ce83c1b71f3d572fed04c8d40c5cb10ff75e6d87d9df2fbd53f0468c2905053", // Android Auto (alternate)
             "3d7a1223019aa39d9ea0e3436ab7c0896bfb4fb679f4de5fe7c23f326c8f994a", // Google Platform / GSF
         )
 

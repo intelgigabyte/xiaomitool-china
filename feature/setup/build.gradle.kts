@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "io.github.intelgigabyte.xiaomitool.feature.setup"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 30
