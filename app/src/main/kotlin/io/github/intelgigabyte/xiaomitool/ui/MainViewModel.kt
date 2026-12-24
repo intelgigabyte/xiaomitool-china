@@ -38,7 +38,6 @@ data class MainUiState(
     val preferences: UserPreferences = UserPreferences(),
     val authState: AuthState = AuthState.Bypassed,
     val canEnterMainApp: Boolean = true,
-    val authRequiredFlag: Boolean = BuildConfig.AUTH_REQUIRED,
     val deviceSnapshot: LocalDeviceSnapshot? = null,
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
     val deepDiagnostics: DeepDiagnosticsState = DeepDiagnosticsState(),
@@ -57,7 +56,7 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val snapshotFlow = MutableStateFlow(deviceInspector.capture())
-    private val deepDiagFlow = MutableStateFlow(DeepDiagnosticsState())
+    private val deepRunMetaFlow = MutableStateFlow(false to (null as String?))
     private val exportStatus = MutableStateFlow<Pair<String?, String?>>(null to null)
 
     private val coreFlow = combine(
@@ -66,10 +65,21 @@ class MainViewModel @Inject constructor(
         snapshotFlow,
     ) { prefs, authState, snapshot -> Triple(prefs, authState, snapshot) }
 
+    private val deepDiagnosticsFlow = combine(
+        deepDiagnosticsEngine.latestReport,
+        deepRunMetaFlow,
+    ) { latestReport, (running, err) ->
+        DeepDiagnosticsState(
+            running = running,
+            report = latestReport,
+            error = err,
+        )
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         coreFlow,
         adbSession.connectionState,
-        deepDiagFlow,
+        deepDiagnosticsFlow,
         exportStatus,
     ) { (prefs, authState, snapshot), adbState, deepDiag, (exportPath, exportError) ->
         val allowed = !BuildConfig.AUTH_REQUIRED || authGate.canEnterMainApp(authState)
@@ -77,7 +87,6 @@ class MainViewModel @Inject constructor(
             preferences = prefs,
             authState = authState,
             canEnterMainApp = allowed,
-            authRequiredFlag = BuildConfig.AUTH_REQUIRED,
             deviceSnapshot = snapshot,
             adbState = adbState,
             deepDiagnostics = deepDiag,
@@ -110,24 +119,25 @@ class MainViewModel @Inject constructor(
     }
 
     fun runDeepAdbDiagnostics() {
-        if (deepDiagFlow.value.running) return
+        if (deepRunMetaFlow.value.first) return
         viewModelScope.launch {
-            deepDiagFlow.value = deepDiagFlow.value.copy(running = true, error = null)
+            deepRunMetaFlow.value = true to null
             deepDiagnosticsEngine.runFullDiagnostics()
                 .onSuccess { report ->
-                    deepDiagFlow.value = DeepDiagnosticsState(running = false, report = report, error = null)
+                    deepRunMetaFlow.value = false to null
+                    refreshDiagnostics()
                     logger.log(LogLevel.INFO, "DeepDiagnostics", "Verdict=${report.feasibilityVerdict}, Strategy=${report.recommendedStrategy}")
                 }
                 .onFailure { err ->
                     val msg = err.message ?: err.javaClass.simpleName
-                    deepDiagFlow.value = deepDiagFlow.value.copy(running = false, error = msg)
+                    deepRunMetaFlow.value = false to msg
                     logger.log(LogLevel.ERROR, "DeepDiagnostics", "Failed: $msg")
                 }
         }
     }
 
     fun buildShareableDiagnosticsText(): String {
-        val deep = deepDiagFlow.value.report?.toShareableReport()
+        val deep = deepDiagnosticsEngine.latestReport.value?.toShareableReport()
         val local = snapshotFlow.value.toPlainSummary()
         return if (deep != null) "$deep\n\n$local" else local
     }

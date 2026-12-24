@@ -2,15 +2,16 @@
 <resources>
     <string name="adb_pairing_channel_name">Wireless ADB Pairing</string>
     <string name="adb_pairing_searching_title">Searching for Wireless Debugging</string>
-    <string name="adb_pairing_searching_text">Open Developer Options -> Wireless debugging -> Pair device with pairing code.</string>
-    <string name="adb_pairing_found_title">Pairing service found (port %1$d)</string>
-    <string name="adb_pairing_found_text">Tap Enter Code below and type the 6-digit pairing code.</string>
+    <string name="adb_pairing_searching_text">In Settings -> Wireless debugging, tap "Pair device with pairing code" and keep that dialog open.</string>
+    <string name="adb_pairing_found_title">Pairing port %1$d detected</string>
+    <string name="adb_pairing_found_text">Tap "Enter pairing code" right here in the notification and type the 6-digit code.</string>
     <string name="adb_pairing_action_enter_code">Enter pairing code</string>
     <string name="adb_pairing_input_hint">6-digit code</string>
+    <string name="adb_pairing_action_retry">Scan again</string>
     <string name="adb_pairing_action_stop">Stop</string>
-    <string name="adb_pairing_working_title">Pairing with Wireless ADB…</string>
-    <string name="adb_pairing_success_title">Wireless ADB Paired!</string>
-    <string name="adb_pairing_success_text">Connected as uid=2000(shell). Return to XiaomiTool China to continue.</string>
-    <string name="adb_pairing_failed_title">Pairing failed</string>
+    <string name="adb_pairing_working_title">Pairing &amp; connecting Wireless ADB…</string>
+    <string name="adb_pairing_success_title">Wireless ADB Connected!</string>
+    <string name="adb_pairing_success_text">Connected as uid=2000(shell). Tap to return to XiaomiTool China.</string>
+    <string name="adb_pairing_failed_title">Pairing failed — open a new code to retry</string>
     <string name="adb_pairing_failed_text">%1$s</string>
 </resources>

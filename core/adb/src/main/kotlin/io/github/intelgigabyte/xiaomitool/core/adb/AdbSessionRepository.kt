@@ -1,9 +1,11 @@
 package io.github.intelgigabyte.xiaomitool.core.adb
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +26,11 @@ class AdbSessionRepository @Inject constructor(
     val isConnected: Boolean
         get() = adbClient.isConnected && _connectionState.value is AdbConnectionState.Connected
 
+    val hasPairedHistory: Boolean
+        get() = adbClient.hasPairedHistory
+
+    fun detectLocalHostIp(): String = adbClient.detectLocalHostIp()
+
     fun markPairingListening() {
         if (!isConnected) {
             _connectionState.value = AdbConnectionState.PairingListening
@@ -36,10 +43,20 @@ class AdbSessionRepository @Inject constructor(
         }
     }
 
+    fun markDisconnectedIfIdle() {
+        if (!adbClient.isConnected && _connectionState.value !is AdbConnectionState.Connecting) {
+            _connectionState.value = AdbConnectionState.Disconnected
+        }
+    }
+
     fun markError(reason: String, requiresSecuritySettings: Boolean = false) {
         _connectionState.value = AdbConnectionState.Error(reason, requiresSecuritySettings)
     }
 
+    /**
+     * Pairs with [host]:[port] using the 6-digit [pairingCode], then connects to Wireless ADB
+     * with automatic retry/backoff while `adbd` brings up the `_adb-tls-connect._tcp` listener.
+     */
     suspend fun pairAndConnect(host: String, port: Int, pairingCode: String): Result<AdbConnectionState.Connected> {
         _connectionState.value = AdbConnectionState.Connecting
         val pairResult = adbClient.pair(host, port, pairingCode)
@@ -49,8 +66,20 @@ class AdbSessionRepository @Inject constructor(
             appendLog("adb pair $host:$port ******", -1, msg, false)
             return Result.failure(pairResult.exceptionOrNull() ?: IllegalStateException(msg))
         }
-        appendLog("adb pair $host:$port ******", 0, "Successfully paired with $host:$port", false)
-        return autoConnect()
+        appendLog("adb pair $host:$port ******", 0, "Paired successfully on port $port", false)
+
+        // adbd often takes 400–1200 ms after SPAKE2 pairing to announce _adb-tls-connect._tcp
+        var lastConnFailure: Result<AdbConnectionState.Connected>? = null
+        val retryDelaysMs = longArrayOf(350L, 900L, 1500L)
+        for (attempt in retryDelaysMs.indices) {
+            delay(retryDelaysMs[attempt])
+            val connRes = autoConnect(timeoutMs = 7_500L)
+            if (connRes.isSuccess) {
+                return connRes
+            }
+            lastConnFailure = connRes
+        }
+        return lastConnFailure ?: autoConnect(timeoutMs = 8_000L)
     }
 
     suspend fun autoConnect(timeoutMs: Long = 10_000L): Result<AdbConnectionState.Connected> {
@@ -66,6 +95,30 @@ class AdbSessionRepository @Inject constructor(
         return verifyIdentityAndMarkConnected(host, port)
     }
 
+    /**
+     * Silent background reconnect used on app launch/resume when Wireless Debugging is already ON
+     * and this app has paired previously. Does not flash error states if the port is unavailable.
+     */
+    suspend fun trySilentAutoConnect(timeoutMs: Long = 4_500L): Result<AdbConnectionState.Connected> {
+        if (isConnected) {
+            return Result.success(_connectionState.value as AdbConnectionState.Connected)
+        }
+        val current = _connectionState.value
+        if (current is AdbConnectionState.PairingListening ||
+            current is AdbConnectionState.PairingFound ||
+            current is AdbConnectionState.Connecting
+        ) {
+            return Result.failure(IllegalStateException("ADB busy"))
+        }
+
+        val conn = adbClient.autoConnect(timeoutMs)
+        if (conn.isFailure) {
+            return Result.failure(conn.exceptionOrNull() ?: IllegalStateException("Silent connect skipped"))
+        }
+        val (host, port) = conn.getOrThrow()
+        return verifyIdentityAndMarkConnected(host, port)
+    }
+
     suspend fun connectManual(host: String, port: Int): Result<AdbConnectionState.Connected> {
         _connectionState.value = AdbConnectionState.Connecting
         val conn = adbClient.connect(host, port)
@@ -75,7 +128,7 @@ class AdbSessionRepository @Inject constructor(
             appendLog("adb connect $host:$port", -1, msg, false)
             return Result.failure(conn.exceptionOrNull() ?: IllegalStateException(msg))
         }
-        return verifyIdentityAndMarkConnected(host, port)
+        return verifyIdentityAndMarkConnected(adbClient.detectLocalHostIp().ifBlank { host }, port)
     }
 
     private suspend fun verifyIdentityAndMarkConnected(
@@ -111,6 +164,9 @@ class AdbSessionRepository @Inject constructor(
                 securityBlocked = shell.isXiaomiSecuritySettingsBlocked,
             )
         }.onFailure { err ->
+            if (!adbClient.isConnected || err is IOException) {
+                _connectionState.value = AdbConnectionState.Disconnected
+            }
             appendLog(
                 command = command,
                 exitCode = -1,
@@ -131,6 +187,9 @@ class AdbSessionRepository @Inject constructor(
         res.onSuccess { bytes ->
             appendLog("adb push -> $remotePath", 0, "Transferred $bytes bytes", false)
         }.onFailure { err ->
+            if (!adbClient.isConnected || err is IOException) {
+                _connectionState.value = AdbConnectionState.Disconnected
+            }
             appendLog("adb push -> $remotePath", -1, err.message ?: "Transfer failed", false)
         }
         return res

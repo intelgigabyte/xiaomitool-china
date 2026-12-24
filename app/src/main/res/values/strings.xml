@@ -57,6 +57,4 @@
     <string name="settings_version_label">Version %1$s (build %2$d)</string>
     <string name="settings_made_by">Made by Manh Dung</string>
     <string name="settings_supported_devices">Xiaomi &amp; Redmi China ROM · HyperOS / MIUI · Android 11–17</string>
-    <string name="settings_auth_flag_disabled">Account gate: Off</string>
-    <string name="settings_auth_flag_enabled">Account gate: On</string>
 </resources>

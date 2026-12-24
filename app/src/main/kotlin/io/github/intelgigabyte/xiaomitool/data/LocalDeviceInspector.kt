@@ -112,7 +112,8 @@ class LocalDeviceInspector @Inject constructor(
     private fun probePackage(packageName: String): LocalPackageProbe {
         return runCatching {
             val pm = context.packageManager
-            // Include MATCH_UNINSTALLED_PACKAGES + MATCH_DISABLED_COMPONENTS to detect dormant CN ROM GMS stubs
+            // Include MATCH_UNINSTALLED_PACKAGES + MATCH_DISABLED_COMPONENTS to detect dormant CN ROM GMS stubs,
+            // and verify FLAG_INSTALLED so an uninstalled-for-user-0 stub is accurately shown as Disabled/Dormant.
             val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
@@ -122,10 +123,12 @@ class LocalDeviceInspector @Inject constructor(
             }
             val appInfo = pkgInfo.applicationInfo
             val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val isInstalledForUser0 = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+            val isEffectivelyEnabled = isInstalledForUser0 && (appInfo?.enabled == true)
             LocalPackageProbe(
                 packageName = packageName,
                 installed = true,
-                enabled = appInfo?.enabled ?: false,
+                enabled = isEffectivelyEnabled,
                 isSystemApp = isSystem,
                 versionName = pkgInfo.versionName,
             )

@@ -209,7 +209,6 @@ fun XiaomiToolRoot(
             composable(TopDestination.SETTINGS.route) {
                 SettingsScreen(
                     preferences = uiState.preferences,
-                    authRequired = uiState.authRequiredFlag,
                     onSelectThemeMode = onSelectThemeMode,
                     onToggleDynamicColor = onToggleDynamicColor,
                     onSelectLanguage = onSelectLanguage,

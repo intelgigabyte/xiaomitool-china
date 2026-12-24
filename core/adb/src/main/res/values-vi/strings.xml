@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="adb_pairing_channel_name">Ghép nối ADB không dây</string>
-    <string name="adb_pairing_searching_title">Đang tìm dịch vụ Gỡ lỗi không dây</string>
-    <string name="adb_pairing_searching_text">Mở Tùy chọn nhà phát triển -> Gỡ lỗi không dây -> Ghép nối thiết bị bằng mã ghép nối.</string>
-    <string name="adb_pairing_found_title">Đã tìm thấy cổng ghép nối (%1$d)</string>
-    <string name="adb_pairing_found_text">Nhấn Nhập mã bên dưới và điền mã ghép nối 6 chữ số.</string>
+    <string name="adb_pairing_searching_title">Đang dò cổng Gỡ lỗi không dây</string>
+    <string name="adb_pairing_searching_text">Trong Cài đặt -> Gỡ lỗi không dây, nhấn "Ghép nối thiết bị bằng mã ghép nối" và giữ nguyên hộp thoại đó.</string>
+    <string name="adb_pairing_found_title">Đã thấy cổng ghép nối %1$d</string>
+    <string name="adb_pairing_found_text">Nhấn "Nhập mã ghép nối" ngay trên thông báo này và điền mã 6 chữ số.</string>
     <string name="adb_pairing_action_enter_code">Nhập mã ghép nối</string>
     <string name="adb_pairing_input_hint">Mã 6 chữ số</string>
+    <string name="adb_pairing_action_retry">Dò lại</string>
     <string name="adb_pairing_action_stop">Dừng</string>
-    <string name="adb_pairing_working_title">Đang ghép nối ADB không dây…</string>
-    <string name="adb_pairing_success_title">Ghép nối ADB thành công!</string>
-    <string name="adb_pairing_success_text">Đã kết nối với quyền uid=2000(shell). Quay lại XiaomiTool China để tiếp tục.</string>
-    <string name="adb_pairing_failed_title">Ghép nối thất bại</string>
+    <string name="adb_pairing_working_title">Đang ghép nối &amp; kết nối ADB…</string>
+    <string name="adb_pairing_success_title">Đã kết nối ADB không dây!</string>
+    <string name="adb_pairing_success_text">Đã có quyền uid=2000(shell). Chạm để quay lại XiaomiTool China.</string>
+    <string name="adb_pairing_failed_title">Ghép nối thất bại — mở mã mới để thử lại</string>
     <string name="adb_pairing_failed_text">%1$s</string>
 </resources>

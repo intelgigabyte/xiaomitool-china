@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Wireless ADB Pairing & Auto-Connect on HyperOS:**
+  - Replaced `libadb-android`'s broken `AdbMdns` (which tested port availability against `127.0.0.1` instead of the active Wi-Fi interface IP and dropped valid Wireless Debugging ports) with a custom `XiaomiAdbMdns` holding `WifiManager.MulticastLock`, serializing `NsdManager.resolveService` calls, normalizing IPv6 `%wlan0` scope suffixes, and verifying `TCP_LISTEN` directly on active local network interfaces.
+  - Added fast-path cached endpoint reconnection, post-pairing `adbd` connect retry/backoff, silent background auto-reconnect on app resume, automatic Wi-Fi IPv4 pre-fill in Split-Screen manual mode, and retry actions in `AdbPairingService` notifications.
+- **Diagnostics Parsers, State Synchronization & Logical 4-Step Flow:**
+  - Scoped `DiagnosticsParser.parseGmsDumpsys` and `parseGrantedPermissions` to `User 0:` so Xiaomi Dual Apps (`User 999: installed=false`) no longer causes false disabled/ungranted readings.
+  - Fixed `LocalDeviceInspector` to check `ApplicationInfo.FLAG_INSTALLED` when probing dormant CN ROM system stubs, and updated `SystemPropReader` to read via `/system/bin/getprop` first on `targetSdk = 36`.
+  - Synchronized `DeepDiagnosticsReport` live across Control and Diagnostics tabs, restructured Control Center into a logical 4-step pipeline (1. Connect ADB -> 2. Enable Native GMS -> 3. Install & Grant Android Auto -> 4. Car Error 22 Check & CarWith/Bootloader options), improved dynamic Android Auto activity launching, and removed developer-only account-gate text from Settings.
+
 ### Added
 - **Phase 1 — Foundation, Signing & CI:**
   - Multi-module Android project (`:app`, `:core:adb`, `:core:server`, `:core:installer`, `:core:diagnostics`, `:core:auth`, `:feature:setup`) targeting API 35 (`minSdk 30`), Kotlin 2.0, Jetpack Compose + Material 3, Hilt, DataStore, OkHttp, AIDL.

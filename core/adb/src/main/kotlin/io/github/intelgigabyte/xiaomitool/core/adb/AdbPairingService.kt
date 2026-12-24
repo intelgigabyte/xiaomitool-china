@@ -1,6 +1,5 @@
 package io.github.intelgigabyte.xiaomitool.core.adb
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,7 +12,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import dagger.hilt.android.AndroidEntryPoint
-import io.github.muntashirakon.adb.android.AdbMdns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,9 +20,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Shizuku-style Foreground Service for on-device Android 11–15 Wireless Debugging pairing.
- * Discovers the dynamic `_adb-tls-pairing._tcp` port via mDNS and posts a RemoteInput notification
- * so the user can enter the 6-digit pairing code without leaving Android's Settings dialog.
+ * Shizuku-style Foreground Service for on-device Android 11–17 Wireless Debugging pairing.
+ * Uses [XiaomiAdbMdns] (with MulticastLock + Wi-Fi interface socket check) so HyperOS pairing
+ * ports are reliably discovered and can be answered via notification RemoteInput without closing Settings.
  */
 @AndroidEntryPoint
 class AdbPairingService : Service() {
@@ -33,8 +31,12 @@ class AdbPairingService : Service() {
     lateinit var sessionRepository: AdbSessionRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var adbMdns: AdbMdns? = null
+    private var adbMdns: XiaomiAdbMdns? = null
+
+    @Volatile
     private var discoveredHost: String = "127.0.0.1"
+
+    @Volatile
     private var discoveredPort: Int = -1
 
     override fun onCreate() {
@@ -46,6 +48,7 @@ class AdbPairingService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         stopSearch()
+        sessionRepository.markDisconnectedIfIdle()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
@@ -53,7 +56,7 @@ class AdbPairingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                startSearch()
+                restartSearch()
                 sessionRepository.markPairingListening()
                 showForegroundNotification(buildSearchingNotification())
             }
@@ -61,19 +64,21 @@ class AdbPairingService : Service() {
                 val code = RemoteInput.getResultsFromIntent(intent)
                     ?.getCharSequence(KEY_REMOTE_INPUT)
                     ?.toString()
-                    ?.trim()
+                    ?.filter { it.isDigit() }
                     .orEmpty()
                 val host = intent.getStringExtra(EXTRA_HOST) ?: discoveredHost
                 val port = intent.getIntExtra(EXTRA_PORT, discoveredPort)
-                if (port > 0 && code.isNotEmpty()) {
+                if (port > 0 && code.length == 6) {
                     handlePairingReply(host, port, code)
                 } else {
-                    startSearch()
+                    restartSearch()
+                    sessionRepository.markPairingListening()
                     showForegroundNotification(buildSearchingNotification())
                 }
             }
             ACTION_STOP -> {
                 stopSearch()
+                sessionRepository.markDisconnectedIfIdle()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -83,19 +88,28 @@ class AdbPairingService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun startSearch() {
-        if (adbMdns != null) return
-        adbMdns = AdbMdns(this, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { hostAddress, port ->
-            if (port > 0) {
-                val host = hostAddress?.hostAddress ?: "127.0.0.1"
+    private fun restartSearch() {
+        stopSearch()
+        discoveredHost = AdbNetworkUtils.getActiveWifiIpv4(this) ?: "127.0.0.1"
+        discoveredPort = -1
+
+        adbMdns = XiaomiAdbMdns(
+            context = this,
+            serviceType = XiaomiAdbMdns.SERVICE_PAIRING,
+            onServiceFound = { host, port ->
                 discoveredHost = host
                 discoveredPort = port
                 sessionRepository.markPairingPortFound(host, port)
                 notifyManager().notify(NOTIFICATION_ID, buildInputNotification(host, port))
-            }
-        }.apply {
-            runCatching { start() }
-        }
+            },
+            onServiceLost = {
+                discoveredPort = -1
+                if (!sessionRepository.isConnected) {
+                    sessionRepository.markPairingListening()
+                    notifyManager().notify(NOTIFICATION_ID, buildSearchingNotification())
+                }
+            },
+        ).also { it.start() }
     }
 
     private fun stopSearch() {
@@ -113,12 +127,12 @@ class AdbPairingService : Service() {
                 stopForeground(STOP_FOREGROUND_DETACH)
                 stopSelf()
             }.onFailure { err ->
+                // Keep listening in case the user opens a fresh pairing code dialog right away in Settings
+                restartSearch()
                 notifyManager().notify(
                     NOTIFICATION_ID,
                     buildResultNotification(success = false, detail = err.message ?: "Unknown error"),
                 )
-                stopForeground(STOP_FOREGROUND_DETACH)
-                stopSelf()
             }
         }
     }
@@ -134,12 +148,8 @@ class AdbPairingService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (e: Throwable) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                notifyManager().notify(NOTIFICATION_ID, notification)
-            } else {
-                notifyManager().notify(NOTIFICATION_ID, notification)
-            }
+        } catch (_: Throwable) {
+            notifyManager().notify(NOTIFICATION_ID, notification)
         }
     }
 
@@ -158,12 +168,34 @@ class AdbPairingService : Service() {
     private fun notifyManager(): NotificationManager =
         getSystemService(NotificationManager::class.java)
 
+    private fun startPendingIntent(): PendingIntent {
+        val intent = Intent(this, AdbPairingService::class.java).setAction(ACTION_START)
+        return PendingIntent.getService(
+            this,
+            REQ_RETRY,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun stopPendingIntent(): PendingIntent {
         val intent = Intent(this, AdbPairingService::class.java).setAction(ACTION_STOP)
         return PendingIntent.getService(
             this,
             REQ_STOP,
             intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun launchAppPendingIntent(): PendingIntent? {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        } ?: return null
+        return PendingIntent.getActivity(
+            this,
+            REQ_OPEN_APP,
+            launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
@@ -221,6 +253,7 @@ class AdbPairingService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle(getString(R.string.adb_pairing_found_title, port))
             .setContentText(getString(R.string.adb_pairing_found_text))
+            .setStyle(Notification.BigTextStyle().bigText(getString(R.string.adb_pairing_found_text)))
             .setOngoing(true)
             .addAction(replyAction)
             .addAction(stopAction)
@@ -247,13 +280,30 @@ class AdbPairingService : Service() {
         } else {
             getString(R.string.adb_pairing_failed_text, detail.orEmpty())
         }
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .build()
+
+        launchAppPendingIntent()?.let { builder.setContentIntent(it) }
+
+        if (!success) {
+            val retryAction = Notification.Action.Builder(
+                null,
+                getString(R.string.adb_pairing_action_retry),
+                startPendingIntent(),
+            ).build()
+            val stopAction = Notification.Action.Builder(
+                null,
+                getString(R.string.adb_pairing_action_stop),
+                stopPendingIntent(),
+            ).build()
+            builder.addAction(retryAction)
+            builder.addAction(stopAction)
+        }
+        return builder.build()
     }
 
     override fun onDestroy() {
@@ -267,10 +317,12 @@ class AdbPairingService : Service() {
         private const val NOTIFICATION_ID = 4101
         private const val REQ_REPLY = 4102
         private const val REQ_STOP = 4103
+        private const val REQ_RETRY = 4104
+        private const val REQ_OPEN_APP = 4105
 
-        private const val ACTION_START = "io.github.intelgigabyte.xiaomitool.action.START_PAIRING"
-        private const val ACTION_REPLY = "io.github.intelgigabyte.xiaomitool.action.REPLY_PAIRING"
-        private const val ACTION_STOP = "io.github.intelgigabyte.xiaomitool.action.STOP_PAIRING"
+        private const val ACTION_START = "com.manhdung.xiaomitool.action.START_PAIRING"
+        private const val ACTION_REPLY = "com.manhdung.xiaomitool.action.REPLY_PAIRING"
+        private const val ACTION_STOP = "com.manhdung.xiaomitool.action.STOP_PAIRING"
         private const val KEY_REMOTE_INPUT = "pairing_code"
         private const val EXTRA_HOST = "host"
         private const val EXTRA_PORT = "port"
@@ -286,7 +338,7 @@ class AdbPairingService : Service() {
 
         fun stop(context: Context) {
             val intent = Intent(context, AdbPairingService::class.java).setAction(ACTION_STOP)
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
     }
 }

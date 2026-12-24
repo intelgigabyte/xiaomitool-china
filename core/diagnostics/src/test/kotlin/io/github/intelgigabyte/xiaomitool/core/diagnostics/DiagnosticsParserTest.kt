@@ -48,6 +48,24 @@ class DiagnosticsParserTest {
     }
 
     @Test
+    fun ignoresXiaomiDualAppsUser999UninstalledStateWhenUser0IsEnabled() {
+        val dualAppsDumpsys = """
+            Packages:
+              Package [com.google.android.gms] (abcd123):
+                versionName=25.04.34
+                pkgFlags=[ SYSTEM HAS_CODE PERSISTENT ]
+                privateFlags=[ PRIVILEGED PRIVATE_FROM_OEM ]
+                User 0: ceDataInode=40192 installed=true hidden=false suspended=false enabled=1
+                User 999: ceDataInode=0 installed=false hidden=true suspended=false enabled=3
+        """.trimIndent()
+
+        val status = DiagnosticsParser.parseGmsDumpsys(dualAppsDumpsys)
+        assertEquals(GmsPresence.PRIVILEGED_ENABLED, status.presence)
+        assertTrue(status.isPrivileged)
+        assertTrue(status.isEnabled)
+    }
+
+    @Test
     fun parsesMissingGmsAsStrategyB() {
         val status = DiagnosticsParser.parseGmsDumpsys("Unable to find package: com.google.android.gms")
         assertEquals(GmsPresence.ABSENT, status.presence)
@@ -57,10 +75,14 @@ class DiagnosticsParserTest {
     @Test
     fun parsesGrantedPermissionsFromDumpsys() {
         val dump = """
-            runtime permissions:
-              android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET ]
-              android.permission.BLUETOOTH_CONNECT: granted=true
-              android.permission.RECORD_AUDIO: granted=false
+            User 0: ceDataInode=123 installed=true
+              runtime permissions:
+                android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET ]
+                android.permission.BLUETOOTH_CONNECT: granted=true
+                android.permission.RECORD_AUDIO: granted=false
+            User 999: ceDataInode=0 installed=false
+              runtime permissions:
+                android.permission.ACCESS_FINE_LOCATION: granted=false
         """.trimIndent()
         val expected = listOf(
             "android.permission.ACCESS_FINE_LOCATION",

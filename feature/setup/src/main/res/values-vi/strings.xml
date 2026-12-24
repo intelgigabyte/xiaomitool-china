@@ -1,81 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cc_title">Trung tâm điều khiển</string>
-    <string name="cc_subtitle">Xiaomi &amp; Redmi ROM nội địa · Android 11–17</string>
-    <string name="cc_badge_noroot">ADB SHELL</string>
 
     <string name="cc_adb_disconnected">ADB chưa nối</string>
-    <string name="cc_adb_listening">Đang dò…</string>
-    <string name="cc_adb_pairing_found">Sẵn sàng cổng %1$d</string>
+    <string name="cc_adb_listening">Đang dò cổng…</string>
+    <string name="cc_adb_pairing_found">Thấy cổng %1$d</string>
     <string name="cc_adb_connecting">Đang kết nối…</string>
     <string name="cc_adb_connected">ADB uid=%1$d</string>
     <string name="cc_adb_error">Lỗi ADB</string>
 
-    <string name="cc_card_connection_title">Thiết bị &amp; ADB không dây</string>
+    <string name="cc_step1_title">Kết nối Wireless ADB</string>
+    <string name="cc_step1_connected_summary">Đã kết nối %1$s:%2$d với quyền shell uid=%3$d.</string>
     <string name="cc_toggle_dev">Nhà phát triển</string>
     <string name="cc_toggle_usb">Gỡ lỗi USB</string>
     <string name="cc_toggle_wifi_dbg">ADB không dây</string>
     <string name="cc_toggle_wifi">Wi-Fi</string>
     <string name="cc_state_on">BẬT</string>
     <string name="cc_state_off">TẮT</string>
-    <string name="cc_xiaomi_security_hint">Trong Tùy chọn nhà phát triển, bật thêm Cài đặt qua USB và Gỡ lỗi USB (Cài đặt bảo mật) — cần tài khoản Mi + SIM.</string>
-    <string name="cc_btn_pair_adb">Ghép nối ADB không dây</string>
+    <string name="cc_xiaomi_security_hint">1. Trong Tùy chọn nhà phát triển, bật Gỡ lỗi không dây, Cài đặt qua USB và Gỡ lỗi USB (Cài đặt bảo mật) (cần tài khoản Mi + lắp SIM).\n2. Nhấn Ghép nối ADB bên dưới -> chọn "Ghép nối thiết bị bằng mã ghép nối" -> nhập mã 6 số ngay trên thanh thông báo.</string>
+    <string name="cc_xiaomi_security_blocked_warn">Chú ý: Mục "Gỡ lỗi USB (Cài đặt bảo mật)" đang TẮT. Hãy bật mục này trong Tùy chọn nhà phát triển để ADB cấp được quyền hệ thống.</string>
+    <string name="cc_btn_pair_adb">Ghép nối ADB không dây (Qua thông báo)</string>
     <string name="cc_btn_auto_connect">Tự kết nối</string>
     <string name="cc_btn_open_dev">Tùy chọn nhà phát triển</string>
+    <string name="cc_btn_open_wireless_dbg">Mở Gỡ lỗi không dây</string>
     <string name="cc_btn_open_google_basic">Dịch vụ Google cơ bản</string>
     <string name="cc_btn_open_autostart">Tự khởi chạy MIUI</string>
     <string name="cc_btn_refresh">Làm mới</string>
-    <string name="cc_manual_pair_toggle">Ghép nối / Kết nối thủ công (Chia đôi màn hình)</string>
-    <string name="cc_host_label">Địa chỉ IP</string>
+    <string name="cc_manual_pair_toggle">Chia đôi màn hình (Ghép nối / Kết nối thủ công)</string>
+    <string name="cc_manual_pair_hint">Dùng khi HyperOS ẩn ô nhập trên thông báo: mở chia đôi màn hình, nhập Cổng và Mã 6 số từ mục Gỡ lỗi không dây. Địa chỉ IP Wi-Fi đã được tự động điền.</string>
+    <string name="cc_host_label">IP Wi-Fi</string>
     <string name="cc_port_label">Cổng (Port)</string>
     <string name="cc_code_label">Mã 6 chữ số</string>
     <string name="cc_btn_pair">Ghép nối &amp; Kết nối</string>
     <string name="cc_btn_connect">Chỉ kết nối</string>
 
-    <string name="cc_card_actions_title">Cấu hình 1 chạm</string>
-    <string name="cc_card_actions_desc">Tự động đánh thức GMS/GSF/Play Store gốc, cấp toàn bộ quyền Android Auto và tối ưu chạy nền HyperOS qua ADB, sau đó truy vấn lại hệ điều hành để kiểm chứng thật.</string>
-    <string name="cc_btn_auto_configure">Cấu hình &amp; Kiểm chứng qua ADB</string>
-    <string name="cc_btn_reverify">Kiểm chứng lại</string>
-    <string name="cc_btn_open_aa">Mở Android Auto</string>
-    <string name="cc_btn_install_aa_store">Cài AA (Play Store)</string>
-    <string name="cc_need_adb_prompt">Hãy ghép nối ADB không dây ở trên để mở khóa cấu hình 1 chạm và kiểm chứng hệ thống thật.</string>
+    <string name="cc_step2_title">Bật Dịch vụ Google gốc (GMS)</string>
+    <string name="cc_step2_desc">ROM nội địa Xiaomi &amp; Redmi có sẵn Google Play Services (GMS) đặc quyền trong /product/priv-app nhưng bị ẩn mặc định. Hãy kích hoạt GMS, GSF và Play Store trước.</string>
+    <string name="cc_step2_btn_enable">Kích hoạt &amp; Tối ưu GMS gốc</string>
+    <string name="cc_step2_btn_open_play">Mở CH Play</string>
+    <string name="cc_badge_gms_active">ĐÃ BẬT</string>
+    <string name="cc_badge_gms_dormant">ĐANG ẨN/TẮT</string>
 
-    <string name="cc_card_matrix_title">Bảng kiểm chứng hệ thống thật</string>
-    <string name="cc_matrix_empty">Kết nối ADB rồi nhấn Kiểm chứng lại để đọc cờ hệ thống, số quyền thực tế, trạng thái role và nguyên nhân Lỗi 22.</string>
-    <string name="cc_row_adb">ADB Shell không dây</string>
-    <string name="cc_row_gms">Google Play Services (GMS)</string>
-    <string name="cc_row_gsf_play">GSF &amp; Play Store</string>
-    <string name="cc_row_aa">Android Auto (gearhead)</string>
-    <string name="cc_row_perms">Quyền runtime &amp; Quy tắc HyperOS</string>
-    <string name="cc_row_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
-    <string name="cc_row_gps">Dịch vụ GPS / Fused</string>
-    <string name="cc_row_carwith">Xiaomi CarWith (com.miui.carlink)</string>
+    <string name="cc_step3_title">Cài đặt &amp; Cấp quyền Android Auto</string>
+    <string name="cc_step3_install_first_desc">Máy chưa cài Android Auto. Sau khi bật CH Play ở Bước 2, hãy tải Android Auto chính chủ từ Google Play (hoặc cài tệp APK/APKM ở mục nâng cao bên dưới), rồi quay lại đây bấm cấp quyền.</string>
+    <string name="cc_step3_configure_desc">Cấp đủ 15 quyền runtime, mở khóa Cài đặt bị hạn chế (Android 13–17), bật quyền đọc thông báo và khóa chạy nền để HyperOS không tự tắt Android Auto.</string>
+    <string name="cc_step3_dual_apps_warn">Phát hiện Ứng dụng kép (User 999) đang nhân bản Google Maps/Android Auto — hãy xóa bản nhân bản trong cài đặt Ứng dụng kép để tránh văng kết nối USB.</string>
+    <string name="cc_step3_btn_grant_aa">Cấp đủ quyền &amp; Tối ưu HyperOS</string>
+    <string name="cc_badge_aa_not_installed">CHƯA CÀI</string>
+
+    <string name="cc_btn_reverify">Kiểm chứng lại</string>
+    <string name="cc_btn_open_aa">Cài đặt AA</string>
+    <string name="cc_btn_install_aa_store">Tải Android Auto trên Google Play</string>
+
+    <string name="cc_step4_title">Kiểm tra Lỗi kết nối 22 trên xe</string>
+    <string name="cc_badge_error22_locked">ROM CN KHÓA</string>
+    <string name="cc_check_gms_priv">GMS đặc quyền (/product/priv-app)</string>
+    <string name="cc_check_aa_priv">Android Auto trong /product/priv-app</string>
+    <string name="cc_check_auto_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
 
     <string name="cc_status_verified">ĐÃ ĐẠT</string>
     <string name="cc_status_action">CẦN XỬ LÝ</string>
     <string name="cc_status_blocked">OS CHẶN</string>
-    <string name="cc_status_pending">CHƯA ĐỌC</string>
+    <string name="cc_status_pending">CHỜ ĐỌC</string>
 
-    <string name="cc_verdict_title">Kết luận kỹ thuật Lỗi kết nối 22</string>
-    <string name="cc_verdict_cn_body">ROM của bạn có sẵn GMS đặc quyền (Play Store, Maps, GPS dùng tốt). Lỗi 22 xảy ra vì Android Auto KHÔNG nằm trong /product/priv-app, roles.xml đặt systemOnly="true" trên ROM CN, và system_server chặn 11 quyền signature|privileged. Việc sửa/ký lại APK không thể qua mặt system_server (làm gãy chứng chỉ Google). Nếu không mở khóa bootloader (Xiaomi.eu hoặc Magisk + aa4mg + AARoleFix), hãy dùng Xiaomi CarWith bên dưới.</string>
-    <string name="cc_verdict_no_gms_body">Không tìm thấy GMS đặc quyền trên /system hoặc /product. microG không thể giả mạo chữ ký Google trên HyperOS CN không root. Khuyến nghị chuyển Xiaomi.eu/Global ROM (mở khóa bootloader) hoặc dùng Xiaomi CarWith / hộp Carlinkit AI.</string>
+    <string name="cc_verdict_ready_body">Cả GMS và Android Auto đều là ứng dụng hệ thống đặc quyền trên ROM này — có thể chiếu trực tiếp lên màn hình ô tô.</string>
+    <string name="cc_verdict_cn_body">Vì sao cắm xe báo Lỗi 22 trên ROM nội địa gốc: ADB (uid=2000) bật được đầy đủ CH Play, Google Maps, định vị GPS và cấp quyền cho Android Auto, nhưng máy khóa Bootloader không cho ghi vào /product (dm-verity). Android Auto cài thêm nằm ở /data/app nên bị system_server từ chối cấp role SYSTEM_AUTOMOTIVE_PROJECTION (systemOnly="true") cùng 11 quyền đặc quyền chiếu màn hình xe (mod/ký lại APK sẽ làm hỏng chữ ký Google và vẫn bị system_server chặn).\n\n• Nếu giữ máy khóa Bootloader: dùng Xiaomi CarWith bên dưới hoặc cục Android AI Box / Carlinkit trên xe.\n• Nếu muốn chạy Android Auto trực tiếp trên màn hình xe: cần Mở khóa Bootloader -> cài ROM Xiaomi.eu / Global, hoặc Root (Magisk/KernelSU) + module aa4mg + AARoleFix.</string>
+    <string name="cc_verdict_no_gms_body">Không tìm thấy GMS đặc quyền trong /system hoặc /product. microG không thể giả mạo chữ ký Google trên HyperOS nội địa không root. Cần mở khóa Bootloader cài ROM Xiaomi.eu / Global hoặc dùng Xiaomi CarWith.</string>
     <string name="cc_btn_open_carwith">Mở Xiaomi CarWith</string>
     <string name="cc_btn_share_report">Chia sẻ báo cáo</string>
     <string name="cc_btn_rollback">Hoàn tác thay đổi ADB</string>
     <string name="cc_rollback_title">Hoàn tác thay đổi ADB?</string>
-    <string name="cc_rollback_body">Khôi phục danh sách pin Doze và AppOps mà XiaomiTool China đã chỉnh. Không chạm vào ứng dụng hệ thống Xiaomi.</string>
+    <string name="cc_rollback_body">Khôi phục danh sách pin Doze và AppOps mà XiaomiTool China đã chỉnh. Không can thiệp gói hệ thống Xiaomi.</string>
     <string name="cc_confirm">Xác nhận</string>
     <string name="cc_cancel">Hủy</string>
 
-    <string name="cc_last_commands_toggle">Kết quả lô lệnh gần nhất (%1$d/%2$d đạt)</string>
-    <string name="cc_adv_installer_toggle">Nâng cao: Cài APK / Split-APK từ máy</string>
-    <string name="cc_adv_installer_desc">Tùy chọn dự phòng khi không có Play Store. Cài .apk/.apkm/.apks/.xapk qua pm install-create -i com.android.vending kèm kiểm tra SHA-256 và chứng chỉ Google.</string>
+    <string name="cc_last_commands_toggle">Lô lệnh ADB gần nhất (%1$d/%2$d thành công)</string>
+    <string name="cc_adv_installer_toggle">Nâng cao: Cài APK / Split-APK (.apkm/.apks) từ máy</string>
+    <string name="cc_adv_installer_desc">Dự phòng khi chưa đăng nhập CH Play. Cài tệp .apk/.apkm/.apks/.xapk chính chủ qua ADB (nguồn com.android.vending) kèm kiểm tra SHA-256 và chữ ký Google.</string>
     <string name="cc_adv_pick_apk">Chọn tệp APK / Bundle</string>
     <string name="cc_adv_install_adb">Cài đặt qua ADB</string>
     <string name="cc_signer_google">Chữ ký Google chính thức</string>
     <string name="cc_signer_other">Chữ ký bên thứ ba</string>
 
-    <string name="cc_console_title">Nhật ký ADB trực tiếp (%1$d)</string>
+    <string name="cc_console_title">Nhật ký lệnh ADB trực tiếp (%1$d)</string>
     <string name="cc_console_empty">Chưa chạy lệnh ADB nào.</string>
     <string name="cc_console_clear">Xóa</string>
 </resources>

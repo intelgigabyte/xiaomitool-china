@@ -6,8 +6,8 @@ import java.io.InputStream
  * mDNS service types announced by Android 11+ Wireless Debugging.
  */
 object AdbMdnsServices {
-    const val PAIRING_SERVICE_TYPE = "_adb-tls-pairing._tcp."
-    const val CONNECT_SERVICE_TYPE = "_adb-tls-connect._tcp."
+    const val PAIRING_SERVICE_TYPE = "_adb-tls-pairing._tcp"
+    const val CONNECT_SERVICE_TYPE = "_adb-tls-connect._tcp"
 }
 
 /**
@@ -92,6 +92,8 @@ sealed interface AdbConnectionState {
  */
 interface AdbClient {
     val isConnected: Boolean
+    val hasPairedHistory: Boolean
+    fun detectLocalHostIp(): String
     suspend fun pair(host: String, port: Int, pairingCode: String): Result<Unit>
     suspend fun autoConnect(timeoutMs: Long = 10_000L): Result<Pair<String, Int>>
     suspend fun connect(host: String, port: Int): Result<Unit>

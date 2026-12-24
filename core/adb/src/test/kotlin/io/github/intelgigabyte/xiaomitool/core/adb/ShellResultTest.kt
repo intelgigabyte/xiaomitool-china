@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
 
 class ShellResultTest {
     @Test
@@ -34,5 +35,12 @@ class ShellResultTest {
         assertFalse(parsed.isSuccess)
         assertEquals(255, parsed.exitCode)
         assertTrue(parsed.isXiaomiSecuritySettingsBlocked)
+    }
+
+    @Test
+    fun adbNetworkUtilsNormalizesIpv6ScopeAndRecognizesLoopback() {
+        assertEquals("fe80::1a2b:3c4d", AdbNetworkUtils.normalizeHost("fe80::1a2b:3c4d%wlan0"))
+        assertEquals("192.168.1.25", AdbNetworkUtils.normalizeHost("192.168.1.25"))
+        assertTrue(AdbNetworkUtils.isOwnDeviceAddress(InetAddress.getByName("127.0.0.1")))
     }
 }

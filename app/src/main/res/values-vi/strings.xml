@@ -57,6 +57,4 @@
     <string name="settings_version_label">Phiên bản %1$s (bản dựng %2$d)</string>
     <string name="settings_made_by">Made by Manh Dung</string>
     <string name="settings_supported_devices">Xiaomi &amp; Redmi ROM nội địa · HyperOS / MIUI · Android 11–17</string>
-    <string name="settings_auth_flag_disabled">Cổng tài khoản: Tắt</string>
-    <string name="settings_auth_flag_enabled">Cổng tài khoản: Bật</string>
 </resources>

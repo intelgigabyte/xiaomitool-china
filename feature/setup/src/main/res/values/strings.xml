@@ -1,81 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cc_title">Control Center</string>
-    <string name="cc_subtitle">Xiaomi &amp; Redmi China ROM · Android 11–17</string>
-    <string name="cc_badge_noroot">ADB SHELL</string>
 
     <string name="cc_adb_disconnected">ADB Offline</string>
-    <string name="cc_adb_listening">Searching…</string>
+    <string name="cc_adb_listening">Scanning port…</string>
     <string name="cc_adb_pairing_found">Port %1$d ready</string>
     <string name="cc_adb_connecting">Connecting…</string>
     <string name="cc_adb_connected">ADB uid=%1$d</string>
     <string name="cc_adb_error">ADB Error</string>
 
-    <string name="cc_card_connection_title">Device &amp; Wireless ADB</string>
+    <string name="cc_step1_title">Connect Wireless ADB</string>
+    <string name="cc_step1_connected_summary">Connected to %1$s:%2$d as shell uid=%3$d.</string>
     <string name="cc_toggle_dev">Dev Options</string>
     <string name="cc_toggle_usb">USB Debug</string>
     <string name="cc_toggle_wifi_dbg">Wireless Debug</string>
     <string name="cc_toggle_wifi">Wi-Fi</string>
     <string name="cc_state_on">ON</string>
     <string name="cc_state_off">OFF</string>
-    <string name="cc_xiaomi_security_hint">In Developer Options, turn on Install via USB and USB debugging (Security settings) — requires Mi Account + SIM.</string>
-    <string name="cc_btn_pair_adb">Pair Wireless ADB</string>
+    <string name="cc_xiaomi_security_hint">1. In Developer Options, enable Wireless debugging, Install via USB, and USB debugging (Security settings) (requires Mi Account + SIM).\n2. Tap Pair Wireless ADB below -> tap "Pair device with pairing code" -> enter the 6-digit code in the notification.</string>
+    <string name="cc_xiaomi_security_blocked_warn">Warning: "USB debugging (Security settings)" is currently OFF. Turn it ON in Developer Options so ADB can grant permissions.</string>
+    <string name="cc_btn_pair_adb">Pair Wireless ADB (Notification)</string>
     <string name="cc_btn_auto_connect">Auto-Connect</string>
     <string name="cc_btn_open_dev">Developer Options</string>
+    <string name="cc_btn_open_wireless_dbg">Wireless Debugging</string>
     <string name="cc_btn_open_google_basic">Google Basic Services</string>
     <string name="cc_btn_open_autostart">MIUI Autostart</string>
     <string name="cc_btn_refresh">Refresh</string>
     <string name="cc_manual_pair_toggle">Split-Screen Manual Pair / Connect</string>
+    <string name="cc_manual_pair_hint">Use split-screen if notification reply is hidden: copy the Port and 6-digit code from Wireless Debugging. Host IP is auto-detected from your Wi-Fi.</string>
     <string name="cc_host_label">Host IP</string>
     <string name="cc_port_label">Port</string>
     <string name="cc_code_label">6-digit code</string>
     <string name="cc_btn_pair">Pair &amp; Connect</string>
     <string name="cc_btn_connect">Connect Only</string>
 
-    <string name="cc_card_actions_title">One-Tap Configure</string>
-    <string name="cc_card_actions_desc">Wakes native GMS/GSF/Play Store, grants all ADB-allowed Android Auto permissions and HyperOS background rules, then re-queries the OS to verify what actually took effect.</string>
-    <string name="cc_btn_auto_configure">Auto-Configure &amp; Verify via ADB</string>
+    <string name="cc_step2_title">Enable Native Google Services</string>
+    <string name="cc_step2_desc">Xiaomi &amp; Redmi China ROMs include official Google Play Services (GMS) in /product/priv-app, hidden by default. Enable and whitelist GMS, GSF, and Play Store first.</string>
+    <string name="cc_step2_btn_enable">Enable &amp; Optimize Native GMS</string>
+    <string name="cc_step2_btn_open_play">Open Play Store</string>
+    <string name="cc_badge_gms_active">ACTIVE</string>
+    <string name="cc_badge_gms_dormant">DORMANT</string>
+
+    <string name="cc_step3_title">Android Auto Permissions &amp; Rules</string>
+    <string name="cc_step3_install_first_desc">Android Auto is not installed yet. After enabling Google Play in Step 2, install official Android Auto from Play Store (or use the APK installer below), then return here to grant system permissions.</string>
+    <string name="cc_step3_configure_desc">Grants all 15 runtime permissions, unlocks Android 13–17 Restricted Settings, enables Notification Listener, and whitelists Android Auto from HyperOS background killing.</string>
+    <string name="cc_step3_dual_apps_warn">Xiaomi Dual Apps (User 999) has a cloned Google Maps/Android Auto package — remove the clone in Dual Apps settings to prevent USB projection crashes.</string>
+    <string name="cc_step3_btn_grant_aa">Grant All Permissions &amp; HyperOS Rules</string>
+    <string name="cc_badge_aa_not_installed">NOT INSTALLED</string>
+
     <string name="cc_btn_reverify">Re-Verify OS</string>
-    <string name="cc_btn_open_aa">Open Android Auto</string>
-    <string name="cc_btn_install_aa_store">Install AA (Play Store)</string>
-    <string name="cc_need_adb_prompt">Pair Wireless ADB above to unlock one-tap configuration and real OS verification.</string>
+    <string name="cc_btn_open_aa">AA Settings</string>
+    <string name="cc_btn_install_aa_store">Get Android Auto on Google Play</string>
 
-    <string name="cc_card_matrix_title">Verified System Matrix</string>
-    <string name="cc_matrix_empty">Connect ADB and tap Re-Verify OS to inspect real system flags, granted permissions, role state, and Error 22 cause.</string>
-    <string name="cc_row_adb">Wireless ADB Shell</string>
-    <string name="cc_row_gms">Google Play Services (GMS)</string>
-    <string name="cc_row_gsf_play">GSF &amp; Play Store</string>
-    <string name="cc_row_aa">Android Auto (gearhead)</string>
-    <string name="cc_row_perms">Runtime Perms &amp; HyperOS Rules</string>
-    <string name="cc_row_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
-    <string name="cc_row_gps">GPS / Fused Providers</string>
-    <string name="cc_row_carwith">Xiaomi CarWith (com.miui.carlink)</string>
+    <string name="cc_step4_title">Car Head-Unit Error 22 Check</string>
+    <string name="cc_badge_error22_locked">CN ROM LOCKED</string>
+    <string name="cc_check_gms_priv">Privileged GMS (/product/priv-app)</string>
+    <string name="cc_check_aa_priv">Android Auto in /product/priv-app</string>
+    <string name="cc_check_auto_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
 
-    <string name="cc_status_verified">VERIFIED</string>
-    <string name="cc_status_action">NEEDS ACTION</string>
-    <string name="cc_status_blocked">OS BLOCKED</string>
-    <string name="cc_status_pending">UNCHECKED</string>
+    <string name="cc_status_verified">READY</string>
+    <string name="cc_status_action">ACTION</string>
+    <string name="cc_status_blocked">BLOCKED</string>
+    <string name="cc_status_pending">PENDING</string>
 
-    <string name="cc_verdict_title">Communication Error 22 Verdict</string>
-    <string name="cc_verdict_cn_body">Your ROM includes privileged GMS (Google Play, Maps, and GPS work). Error 22 happens because Android Auto is NOT in /product/priv-app, roles.xml sets systemOnly="true" on CN ROMs, and system_server blocks 11 signature|privileged permissions. Patching or re-signing the APK cannot bypass system_server — it breaks Google certificate verification and stays blocked without root/bootloader unlock (Xiaomi.eu or Magisk + aa4mg + AARoleFix). Use Xiaomi CarWith below if staying locked.</string>
-    <string name="cc_verdict_no_gms_body">No privileged GMS package was found on /system or /product. microG cannot spoof Google signatures on stock HyperOS CN without root. Switching to Xiaomi.eu/Global ROM (unlocked bootloader) or using Xiaomi CarWith / a Carlinkit AI Box is recommended.</string>
+    <string name="cc_verdict_ready_body">Both GMS and Android Auto are installed as privileged system apps. Car head-unit projection is fully supported on this ROM.</string>
+    <string name="cc_verdict_cn_body">Why Error 22 happens on stock CN ROM: ADB (uid=2000) activates full Google Play, Google Maps, GPS, and Android Auto app permissions, but a locked bootloader keeps /product read-only (dm-verity). User-installed Android Auto lives in /data/app, so Android system_server blocks the SYSTEM_AUTOMOTIVE_PROJECTION role (systemOnly="true") and 11 privileged car-projection permissions (patching/re-signing the APK breaks Google cert checks and still fails system_server).\n\n• Stay on locked bootloader: use Xiaomi CarWith below or an external Carlinkit / Android AI Box.\n• Run Android Auto directly on car screen: unlock bootloader -> flash Xiaomi.eu / Global ROM, or root (Magisk/KernelSU) + aa4mg + AARoleFix.</string>
+    <string name="cc_verdict_no_gms_body">No privileged GMS was found in /system or /product. microG cannot spoof Google signatures on stock HyperOS CN without root. Unlocking the bootloader for Xiaomi.eu / Global ROM or using Xiaomi CarWith is required.</string>
     <string name="cc_btn_open_carwith">Open Xiaomi CarWith</string>
     <string name="cc_btn_share_report">Share Report</string>
     <string name="cc_btn_rollback">Revert ADB Changes</string>
     <string name="cc_rollback_title">Revert ADB changes?</string>
-    <string name="cc_rollback_body">Resets Doze whitelists and AppOps set by XiaomiTool China. No Xiaomi system packages are modified.</string>
+    <string name="cc_rollback_body">Resets Doze whitelists and AppOps configured by XiaomiTool China. No Xiaomi system packages are modified.</string>
     <string name="cc_confirm">Confirm</string>
     <string name="cc_cancel">Cancel</string>
 
-    <string name="cc_last_commands_toggle">Last Command Batch (%1$d/%2$d ok)</string>
-    <string name="cc_adv_installer_toggle">Advanced: Local APK / Split-APK Installer</string>
-    <string name="cc_adv_installer_desc">Optional fallback if Play Store is unavailable. Installs .apk/.apkm/.apks/.xapk via pm install-create -i com.android.vending with SHA-256 and Google cert checks.</string>
+    <string name="cc_last_commands_toggle">Last ADB Batch (%1$d/%2$d applied)</string>
+    <string name="cc_adv_installer_toggle">Advanced: Install Local APK / Split-APK (.apkm/.apks)</string>
+    <string name="cc_adv_installer_desc">Fallback when Google Play is unavailable. Installs official .apk/.apkm/.apks/.xapk via ADB (installer=com.android.vending) with SHA-256 and Google signature verification.</string>
     <string name="cc_adv_pick_apk">Select APK / Bundle File</string>
     <string name="cc_adv_install_adb">Install via ADB</string>
     <string name="cc_signer_google">Official Google signature</string>
     <string name="cc_signer_other">Non-Google signer</string>
 
     <string name="cc_console_title">Live ADB Console (%1$d)</string>
-    <string name="cc_console_empty">No ADB commands run yet.</string>
+    <string name="cc_console_empty">No ADB commands executed yet.</string>
     <string name="cc_console_clear">Clear</string>
 </resources>

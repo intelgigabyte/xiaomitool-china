@@ -2,6 +2,9 @@ package io.github.intelgigabyte.xiaomitool.core.diagnostics
 
 import android.os.Build
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbSessionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,6 +55,19 @@ data class DeepDiagnosticsReport(
     val recommendedStrategy: RecommendedStrategy,
     val feasibilityVerdict: AaFeasibilityVerdict,
 ) {
+    val isNativeGmsActive: Boolean
+        get() = gmsStatus.isPrivileged && gmsStatus.isEnabled && playStoreStatus.isEnabled
+
+    val isAndroidAutoInstalled: Boolean
+        get() = androidAutoStatus.presence != GmsPresence.ABSENT && androidAutoStatus.versionName != null
+
+    val isAndroidAutoFullyPermitted: Boolean
+        get() = isAndroidAutoInstalled &&
+            aaGrantedPermissionsCount == aaExpectedPermissionsCount &&
+            aaRestrictedSettingsAllowed &&
+            aaBackgroundAllowed &&
+            aaDozeWhitelisted
+
     fun toShareableReport(): String = buildString {
         appendLine("=== XiaomiTool China Verification Report (Made by Manh Dung) ===")
         appendLine("Device          : ${Build.MANUFACTURER} $deviceModel (API ${Build.VERSION.SDK_INT})")
@@ -108,6 +124,9 @@ data class DeepDiagnosticsReport(
 class DeepAdbDiagnosticsEngine @Inject constructor(
     private val adbSession: AdbSessionRepository,
 ) {
+    private val _latestReport = MutableStateFlow<DeepDiagnosticsReport?>(null)
+    val latestReport: StateFlow<DeepDiagnosticsReport?> = _latestReport.asStateFlow()
+
     suspend fun runFullDiagnostics(): Result<DeepDiagnosticsReport> = runCatching {
         check(adbSession.isConnected) { "Wireless ADB is not connected." }
 
@@ -136,27 +155,40 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
 
         val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
         val gsfDump = adbSession.runShell("dumpsys package com.google.android.gsf").getOrNull()?.stdout.orEmpty()
-        val vendingDump = adbSession.runShell("dumpsys package com.android.vending").getOrNull()?.stdout.orEmpty()
+        val vendingDump = adbSession.runShell("dumpsys package com.android.vending").getOrNull()?.stdout?.trim().orEmpty()
         val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
 
         val gmsStatus = DiagnosticsParser.parseGmsDumpsys(gmsDump)
         val gsfStatus = DiagnosticsParser.parseGmsDumpsys(gsfDump)
         val playStatus = DiagnosticsParser.parseGmsDumpsys(vendingDump)
         val aaStatus = DiagnosticsParser.parseGmsDumpsys(aaDump)
+        val aaInstalled = aaStatus.presence != GmsPresence.ABSENT && aaStatus.versionName != null
 
-        // Post-execution OS-level verification checks for Android Auto
-        val (grantedCount, missingPerms) = DiagnosticsParser.parseGrantedPermissions(
-            dumpsysPackageOutput = aaDump,
-            expectedPermissions = EXPECTED_RUNTIME_PERMISSIONS,
-        )
-        val restrictedOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG ACCESS_RESTRICTED_SETTINGS")
-            .getOrNull()?.stdout.orEmpty()
-        val bgOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG RUN_ANY_IN_BACKGROUND")
-            .getOrNull()?.stdout.orEmpty()
-        val autostartOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG 10008")
-            .getOrNull()?.stdout.orEmpty()
-        val dozeOut = adbSession.runShell("dumpsys deviceidle whitelist")
-            .getOrNull()?.stdout.orEmpty()
+        // Post-execution OS-level verification checks for Android Auto (only probe appops if AA is installed)
+        val (grantedCount, missingPerms) = if (aaInstalled) {
+            DiagnosticsParser.parseGrantedPermissions(
+                dumpsysPackageOutput = aaDump,
+                expectedPermissions = EXPECTED_RUNTIME_PERMISSIONS,
+            )
+        } else {
+            0 to EXPECTED_RUNTIME_PERMISSIONS
+        }
+        val restrictedOut = if (aaInstalled) {
+            adbSession.runShell("appops get $ANDROID_AUTO_PKG ACCESS_RESTRICTED_SETTINGS").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val bgOut = if (aaInstalled) {
+            adbSession.runShell("appops get $ANDROID_AUTO_PKG RUN_ANY_IN_BACKGROUND").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val autostartOut = if (aaInstalled) {
+            adbSession.runShell("appops get $ANDROID_AUTO_PKG 10008").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val dozeOut = adbSession.runShell("dumpsys deviceidle whitelist").getOrNull()?.stdout.orEmpty()
         val notifListenerOut = adbSession.runShell("settings get secure enabled_notification_listeners")
             .getOrNull()?.stdout.orEmpty()
 
@@ -239,7 +271,9 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             locationProvidersSummary = locSummary,
             recommendedStrategy = strategy,
             feasibilityVerdict = verdict,
-        )
+        ).also { report ->
+            _latestReport.value = report
+        }
     }
 
     companion object {

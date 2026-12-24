@@ -60,7 +60,6 @@ import io.github.intelgigabyte.xiaomitool.ui.theme.HyperOrangeLight
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
-    authRequired: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
@@ -344,24 +343,6 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(50),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (authRequired) {
-                                R.string.settings_auth_flag_enabled
-                            } else {
-                                R.string.settings_auth_flag_disabled
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
             }
         }
 
