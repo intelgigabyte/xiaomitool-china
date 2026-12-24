@@ -53,4 +53,62 @@ class DiagnosticsParserTest {
         assertEquals(GmsPresence.ABSENT, status.presence)
         assertEquals(RecommendedStrategy.STRATEGY_B_MICROG_EXPERIMENTAL, DiagnosticsParser.recommendStrategy(status))
     }
+
+    @Test
+    fun parsesGrantedPermissionsFromDumpsys() {
+        val dump = """
+            runtime permissions:
+              android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET ]
+              android.permission.BLUETOOTH_CONNECT: granted=true
+              android.permission.RECORD_AUDIO: granted=false
+        """.trimIndent()
+        val expected = listOf(
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.POST_NOTIFICATIONS",
+        )
+        val (count, missing) = DiagnosticsParser.parseGrantedPermissions(dump, expected)
+        assertEquals(2, count)
+        assertEquals(
+            listOf("android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"),
+            missing,
+        )
+    }
+
+    @Test
+    fun parsesAppOpAllowedAndDeniedOutputs() {
+        assertTrue(DiagnosticsParser.parseAppOpAllowed("ACCESS_RESTRICTED_SETTINGS: allow"))
+        assertTrue(DiagnosticsParser.parseAppOpAllowed("Uid mode: RUN_ANY_IN_BACKGROUND: allow; time=+5m"))
+        assertFalse(DiagnosticsParser.parseAppOpAllowed("ACCESS_RESTRICTED_SETTINGS: ignore"))
+        assertFalse(DiagnosticsParser.parseAppOpAllowed("RUN_ANY_IN_BACKGROUND: default"))
+        assertFalse(DiagnosticsParser.parseAppOpAllowed("No operations."))
+    }
+
+    @Test
+    fun detectsXiaomiDualAppsConflict() {
+        val users = """
+            Users:
+              UserInfo{0:Owner:4c13} running
+              UserInfo{999:XSpace:800010} running
+        """.trimIndent()
+        assertTrue(
+            DiagnosticsParser.parseDualAppsConflict(
+                pmListUsersOutput = users,
+                dualUserPackagesOutput = "package:com.google.android.apps.maps\npackage:com.tencent.mm",
+            ),
+        )
+        assertFalse(
+            DiagnosticsParser.parseDualAppsConflict(
+                pmListUsersOutput = users,
+                dualUserPackagesOutput = "package:com.tencent.mm",
+            ),
+        )
+        assertFalse(
+            DiagnosticsParser.parseDualAppsConflict(
+                pmListUsersOutput = "Users:\n  UserInfo{0:Owner:4c13} running",
+                dualUserPackagesOutput = "package:com.google.android.projection.gearhead",
+            ),
+        )
+    }
 }

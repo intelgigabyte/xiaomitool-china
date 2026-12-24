@@ -119,4 +119,57 @@ object DiagnosticsParser {
             -> RecommendedStrategy.STRATEGY_B_MICROG_EXPERIMENTAL
         }
     }
+
+    /**
+     * Parses `dumpsys package <pkg>` to count how many permissions in [expectedPermissions]
+     * are actually reported as `granted=true` by Android's PackageManagerService.
+     */
+    fun parseGrantedPermissions(
+        dumpsysPackageOutput: String,
+        expectedPermissions: List<String>,
+    ): Pair<Int, List<String>> {
+        if (dumpsysPackageOutput.isBlank() || expectedPermissions.isEmpty()) {
+            return 0 to expectedPermissions
+        }
+        val grantedSet = mutableSetOf<String>()
+        val permLineRegex = Regex("""(android\.permission\.[A-Z0-9_]+)\s*:\s*granted\s*=\s*(true|false)""")
+        permLineRegex.findAll(dumpsysPackageOutput).forEach { match ->
+            val permName = match.groupValues[1]
+            val granted = match.groupValues[2].equals("true", ignoreCase = true)
+            if (granted) {
+                grantedSet.add(permName)
+            }
+        }
+        val missing = expectedPermissions.filterNot { it in grantedSet }
+        return (expectedPermissions.size - missing.size) to missing
+    }
+
+    /**
+     * Parses `appops get <pkg> <op>` output to verify whether the op is effectively allowed.
+     */
+    fun parseAppOpAllowed(appopsGetOutput: String): Boolean {
+        val text = appopsGetOutput.trim().lowercase()
+        if (text.isEmpty() || text.contains("no operations") || text.contains("unknown operation")) {
+            return false
+        }
+        val line = text.lineSequence().firstOrNull { it.contains(":") } ?: text
+        if (line.contains(": ignore") || line.contains(": deny") || line.contains(": errored") || line.contains(": default")) {
+            return false
+        }
+        return line.contains(": allow")
+    }
+
+    /**
+     * Detects Xiaomi Dual Apps (user 999 / clone user) conflicts involving Android Auto or Google Maps.
+     */
+    fun parseDualAppsConflict(
+        pmListUsersOutput: String,
+        dualUserPackagesOutput: String,
+    ): Boolean {
+        val hasDualUser = pmListUsersOutput.contains("UserInfo{999:") ||
+            pmListUsersOutput.contains("XSpace", ignoreCase = true)
+        if (!hasDualUser) return false
+        return dualUserPackagesOutput.contains("com.google.android.projection.gearhead") ||
+            dualUserPackagesOutput.contains("com.google.android.apps.maps")
+    }
 }

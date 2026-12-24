@@ -10,9 +10,9 @@ enum class AaFeasibilityVerdict {
     FULL_PRIVILEGED_READY,
 
     /**
-     * Classic Xiaomi CN ROM state: privileged GMS is present (Strategy A works for Google Play,
+     * Classic Xiaomi / Redmi CN ROM state: privileged GMS is present (Strategy A works for Google Play,
      * Maps, Fused Location), but Android Auto is NOT a system priv-app and/or GmsCnConfigOverlay
-     * strips SYSTEM_AUTOMOTIVE_PROJECTION — car head units often reject with Error 22 without root.
+     * strips SYSTEM_AUTOMOTIVE_PROJECTION — car head units reject user-installed AA with Error 22.
      */
     CN_ROM_NATIVE_GMS_BUT_AA_PRIVAPP_BLOCKED,
 
@@ -37,13 +37,23 @@ data class DeepDiagnosticsReport(
     val hasGmsCnOverlay: Boolean,
     val xiaomiSecuritySettingsEnabled: Boolean?,
     val xiaomiInstallViaUsbEnabled: Boolean?,
+    val aaGrantedPermissionsCount: Int,
+    val aaExpectedPermissionsCount: Int,
+    val aaMissingPermissions: List<String>,
+    val aaRestrictedSettingsAllowed: Boolean,
+    val aaBackgroundAllowed: Boolean,
+    val aaDozeWhitelisted: Boolean,
+    val aaNotificationListenerAllowed: Boolean,
+    val aaMiuiAutostartAllowed: Boolean,
+    val hasDualAppsConflict: Boolean,
+    val carWithInstalled: Boolean,
     val hiddenGooglePackages: List<String>,
     val locationProvidersSummary: String,
     val recommendedStrategy: RecommendedStrategy,
     val feasibilityVerdict: AaFeasibilityVerdict,
 ) {
     fun toShareableReport(): String = buildString {
-        appendLine("=== XiaomiTool China Deep Diagnostics Report ===")
+        appendLine("=== XiaomiTool China Verification Report (Made by Manh Dung) ===")
         appendLine("Device          : ${Build.MANUFACTURER} $deviceModel (API ${Build.VERSION.SDK_INT})")
         appendLine("OS / ROM        : ${hyperOsVersion.ifBlank { "Android ${Build.VERSION.RELEASE}" }} ($romVariant)")
         appendLine("Incremental     : $buildIncremental")
@@ -55,16 +65,32 @@ data class DeepDiagnosticsReport(
         appendLine("GSF             : ${gsfStatus.presence} | v=${gsfStatus.versionName} | sys=${gsfStatus.isSystem} priv=${gsfStatus.isPrivileged} enabled=${gsfStatus.isEnabled}")
         appendLine("Play Store      : ${playStoreStatus.presence} | v=${playStoreStatus.versionName} | enabled=${playStoreStatus.isEnabled}")
         appendLine("Android Auto    : ${androidAutoStatus.presence} | v=${androidAutoStatus.versionName} | sys=${androidAutoStatus.isSystem} priv=${androidAutoStatus.isPrivileged} enabled=${androidAutoStatus.isEnabled}")
+        appendLine("Xiaomi CarWith  : ${if (carWithInstalled) "installed (com.miui.carlink)" else "not installed"}")
+        appendLine("Dual Apps Clash : $hasDualAppsConflict")
+        appendLine()
+        appendLine("--- Live OS Verification (Android Auto) ---")
+        appendLine("Runtime Perms   : $aaGrantedPermissionsCount / $aaExpectedPermissionsCount verified granted=true")
+        if (aaMissingPermissions.isNotEmpty()) {
+            appendLine("Missing Perms   : ${aaMissingPermissions.joinToString { it.substringAfterLast('.') }}")
+        }
+        appendLine("Restricted Ops  : $aaRestrictedSettingsAllowed")
+        appendLine("Background Run  : $aaBackgroundAllowed")
+        appendLine("Doze Whitelist  : $aaDozeWhitelisted")
+        appendLine("Notif Listener  : $aaNotificationListenerAllowed")
+        appendLine("MIUI Autostart  : $aaMiuiAutostartAllowed")
         appendLine()
         appendLine("--- CN ROM Role & Overlay Check ---")
-        appendLine("GmsCnConfigOverlay present : $hasGmsCnOverlay")
-        appendLine("SYSTEM_AUTOMOTIVE_PROJECTION role : ${automotiveRoleHoldersRaw.ifBlank { "(empty/unavailable)" }}")
-        appendLine("Xiaomi ADB Security Settings : ${xiaomiSecuritySettingsEnabled ?: "unknown"}")
-        appendLine("Xiaomi Install via USB       : ${xiaomiInstallViaUsbEnabled ?: "unknown"}")
+        appendLine("GmsCnConfigOverlay present       : $hasGmsCnOverlay")
+        appendLine("SYSTEM_AUTOMOTIVE_PROJECTION role: ${automotiveRoleHoldersRaw.ifBlank { "(empty/unavailable)" }}")
+        appendLine("Xiaomi ADB Security Settings     : ${xiaomiSecuritySettingsEnabled ?: "unknown"}")
+        appendLine("Xiaomi Install via USB           : ${xiaomiInstallViaUsbEnabled ?: "unknown"}")
         appendLine()
-        appendLine("--- Strategy & Honest Feasibility ---")
+        appendLine("--- Error 22 Feasibility Verdict ---")
         appendLine("Recommended Strategy : $recommendedStrategy")
         appendLine("AA Feasibility       : $feasibilityVerdict")
+        if (feasibilityVerdict == AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_BUT_AA_PRIVAPP_BLOCKED) {
+            appendLine("Root Cause (Error 22): gearhead is NOT in /product/priv-app, roles.xml sets systemOnly=true, and system_server blocks 11 signature|privileged permissions.")
+        }
         appendLine()
         appendLine("--- Hidden/System Google Packages (pm list packages -s -u) ---")
         if (hiddenGooglePackages.isEmpty()) {
@@ -83,7 +109,7 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
     private val adbSession: AdbSessionRepository,
 ) {
     suspend fun runFullDiagnostics(): Result<DeepDiagnosticsReport> = runCatching {
-        check(adbSession.isConnected) { "Wireless ADB is not connected. Pair and connect in Step 3 first." }
+        check(adbSession.isConnected) { "Wireless ADB is not connected." }
 
         val idOut = adbSession.runShell("id").getOrThrow().stdout
         val uid = Regex("""uid=(\d+)""").find(idOut)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
@@ -111,12 +137,39 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
         val gsfDump = adbSession.runShell("dumpsys package com.google.android.gsf").getOrNull()?.stdout.orEmpty()
         val vendingDump = adbSession.runShell("dumpsys package com.android.vending").getOrNull()?.stdout.orEmpty()
-        val aaDump = adbSession.runShell("dumpsys package com.google.android.projection.gearhead").getOrNull()?.stdout.orEmpty()
+        val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
 
         val gmsStatus = DiagnosticsParser.parseGmsDumpsys(gmsDump)
         val gsfStatus = DiagnosticsParser.parseGmsDumpsys(gsfDump)
         val playStatus = DiagnosticsParser.parseGmsDumpsys(vendingDump)
         val aaStatus = DiagnosticsParser.parseGmsDumpsys(aaDump)
+
+        // Post-execution OS-level verification checks for Android Auto
+        val (grantedCount, missingPerms) = DiagnosticsParser.parseGrantedPermissions(
+            dumpsysPackageOutput = aaDump,
+            expectedPermissions = EXPECTED_RUNTIME_PERMISSIONS,
+        )
+        val restrictedOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG ACCESS_RESTRICTED_SETTINGS")
+            .getOrNull()?.stdout.orEmpty()
+        val bgOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG RUN_ANY_IN_BACKGROUND")
+            .getOrNull()?.stdout.orEmpty()
+        val autostartOut = adbSession.runShell("appops get $ANDROID_AUTO_PKG 10008")
+            .getOrNull()?.stdout.orEmpty()
+        val dozeOut = adbSession.runShell("dumpsys deviceidle whitelist")
+            .getOrNull()?.stdout.orEmpty()
+        val notifListenerOut = adbSession.runShell("settings get secure enabled_notification_listeners")
+            .getOrNull()?.stdout.orEmpty()
+
+        val usersOut = adbSession.runShell("pm list users").getOrNull()?.stdout.orEmpty()
+        val dualPkgsOut = if (usersOut.contains("UserInfo{999:") || usersOut.contains("XSpace", ignoreCase = true)) {
+            adbSession.runShell("pm list packages --user 999").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val dualAppsConflict = DiagnosticsParser.parseDualAppsConflict(usersOut, dualPkgsOut)
+
+        val carWithPath = adbSession.runShell("pm path com.miui.carlink").getOrNull()?.stdout.orEmpty()
+        val carWithInstalled = carWithPath.contains("package:")
 
         val roleRes = adbSession.runShell(
             "cmd role get-role-holders --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION",
@@ -172,10 +225,42 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             hasGmsCnOverlay = hasGmsCnOverlay,
             xiaomiSecuritySettingsEnabled = secAdbInput.toIntOrNull()?.let { it == 1 },
             xiaomiInstallViaUsbEnabled = secAdbInstall.toIntOrNull()?.let { it == 1 },
+            aaGrantedPermissionsCount = grantedCount,
+            aaExpectedPermissionsCount = EXPECTED_RUNTIME_PERMISSIONS.size,
+            aaMissingPermissions = missingPerms,
+            aaRestrictedSettingsAllowed = DiagnosticsParser.parseAppOpAllowed(restrictedOut),
+            aaBackgroundAllowed = DiagnosticsParser.parseAppOpAllowed(bgOut),
+            aaDozeWhitelisted = dozeOut.contains(ANDROID_AUTO_PKG),
+            aaNotificationListenerAllowed = notifListenerOut.contains(ANDROID_AUTO_PKG),
+            aaMiuiAutostartAllowed = DiagnosticsParser.parseAppOpAllowed(autostartOut),
+            hasDualAppsConflict = dualAppsConflict,
+            carWithInstalled = carWithInstalled,
             hiddenGooglePackages = googlePackages,
             locationProvidersSummary = locSummary,
             recommendedStrategy = strategy,
             feasibilityVerdict = verdict,
+        )
+    }
+
+    companion object {
+        const val ANDROID_AUTO_PKG = "com.google.android.projection.gearhead"
+
+        val EXPECTED_RUNTIME_PERMISSIONS = listOf(
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.READ_PHONE_STATE",
+            "android.permission.CALL_PHONE",
+            "android.permission.READ_CALL_LOG",
+            "android.permission.READ_CONTACTS",
+            "android.permission.READ_CALENDAR",
+            "android.permission.SEND_SMS",
+            "android.permission.RECEIVE_SMS",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.BLUETOOTH_SCAN",
+            "android.permission.NEARBY_WIFI_DEVICES",
+            "android.permission.POST_NOTIFICATIONS",
         )
     }
 }
