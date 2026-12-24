@@ -1,0 +1,1 @@
+# Keep ADB protocol models

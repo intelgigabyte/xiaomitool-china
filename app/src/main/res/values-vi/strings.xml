@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XiaomiTool China</string>
+
+    <string name="nav_setup">Cài đặt</string>
+    <string name="nav_diagnostics">Chẩn đoán</string>
+    <string name="nav_settings">Tùy chọn</string>
+
+    <string name="auth_gate_title">Yêu cầu đăng nhập</string>
+    <string name="auth_gate_subtitle">Xác thực tài khoản đang được bật trên bản dựng này.</string>
+
+    <string name="diagnostics_title">Chẩn đoán thiết bị</string>
+    <string name="diagnostics_device_section">Thông tin thiết bị</string>
+    <string name="diagnostics_label_manufacturer">Nhà sản xuất</string>
+    <string name="diagnostics_label_model">Kiểu máy</string>
+    <string name="diagnostics_label_android">Phiên bản Android</string>
+    <string name="diagnostics_label_build">Dấu vân tay bản dựng</string>
+    <string name="diagnostics_adb_section">Trạng thái ADB &amp; GMS</string>
+    <string name="diagnostics_adb_pending">Kết nối ADB không dây trên máy ở Giai đoạn 2–3 để kiểm tra gói GMS ẩn, các tùy chọn HyperOS CN và nhà cung cấp GPS.</string>
+    <string name="diagnostics_export_logs">Xuất nhật ký chẩn đoán</string>
+    <string name="diagnostics_export_success">Đã lưu nhật ký chẩn đoán tại %1$s</string>
+    <string name="diagnostics_export_error">Không thể lưu nhật ký chẩn đoán: %1$s</string>
+
+    <string name="settings_title">Tùy chọn</string>
+    <string name="settings_language_section">Ngôn ngữ</string>
+    <string name="settings_language_system">Theo hệ thống</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_vietnamese">Tiếng Việt</string>
+
+    <string name="settings_theme_section">Giao diện</string>
+    <string name="settings_theme_system">Theo hệ thống</string>
+    <string name="settings_theme_light">Sáng</string>
+    <string name="settings_theme_dark">Tối</string>
+    <string name="settings_dynamic_color_title">Màu động (Dynamic Color)</string>
+    <string name="settings_dynamic_color_desc">Sử dụng bảng màu Material You theo hình nền trên Android 12+</string>
+
+    <string name="settings_about_section">Giới thiệu</string>
+    <string name="settings_version_label">Phiên bản %1$s (%2$d)</string>
+    <string name="settings_auth_flag_disabled">Cổng tài khoản: Đang tắt (NoOp)</string>
+    <string name="settings_auth_flag_enabled">Cổng tài khoản: Đang bật</string>
+</resources>

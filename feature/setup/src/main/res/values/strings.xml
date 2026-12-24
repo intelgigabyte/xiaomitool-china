@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Android Auto Setup Wizard</string>
+    <string name="setup_step_counter">Step %1$d of %2$d</string>
+    <string name="setup_action_next">Continue</string>
+    <string name="setup_action_back">Back</string>
+    <string name="setup_action_restart">Start Over</string>
+    <string name="setup_phase_placeholder">Execution logic will be activated in Phases 2–7 after ADB pairing and device diagnostics are implemented.</string>
+
+    <string name="setup_step_welcome_title">Device &amp; ROM Check</string>
+    <string name="setup_step_welcome_desc">Detect Xiaomi/Redmi/POCO model, HyperOS/MIUI CN build, Android API level, and Wi-Fi status.</string>
+
+    <string name="setup_step_manual_title">Enable Developer &amp; Security Toggles</string>
+    <string name="setup_step_manual_desc">Guided checklist for Developer Options, USB debugging, USB debugging (Security settings), Install via USB, and Wireless debugging.</string>
+
+    <string name="setup_step_pairing_title">On-Device Wireless ADB Pairing</string>
+    <string name="setup_step_pairing_desc">Discover pairing port via mDNS and enter the 6-digit pairing code directly through a notification reply.</string>
+
+    <string name="setup_step_diagnostics_title">GMS &amp; Strategy Diagnostics</string>
+    <string name="setup_step_diagnostics_desc">Inspect hidden privileged GMS packages and automatically choose Strategy A (native GMS), B (microG), or C (helper server).</string>
+
+    <string name="setup_step_download_title">Download &amp; Verify Packages</string>
+    <string name="setup_step_download_desc">Fetch required packages at runtime with SHA-256 and signing certificate verification.</string>
+
+    <string name="setup_step_install_title">Install Split APKs</string>
+    <string name="setup_step_install_desc">Install packages via ADB shell pm install-create/write/commit with rollback tracking.</string>
+
+    <string name="setup_step_permissions_title">Grant Permissions &amp; MIUI Settings</string>
+    <string name="setup_step_permissions_desc">Apply the verified permissions matrix, battery whitelist, autostart, and background execution rules.</string>
+
+    <string name="setup_step_verify_title">Final Verification &amp; GPS Check</string>
+    <string name="setup_step_verify_desc">Verify Android Auto launch, USB AOA readiness, location provider status, and export a diagnostics report.</string>
+</resources>
