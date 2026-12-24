@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_pairing_channel_name">Ghép nối ADB không dây</string>
+    <string name="adb_pairing_searching_title">Đang tìm dịch vụ Gỡ lỗi không dây</string>
+    <string name="adb_pairing_searching_text">Mở Tùy chọn nhà phát triển -> Gỡ lỗi không dây -> Ghép nối thiết bị bằng mã ghép nối.</string>
+    <string name="adb_pairing_found_title">Đã tìm thấy cổng ghép nối (%1$d)</string>
+    <string name="adb_pairing_found_text">Nhấn Nhập mã bên dưới và điền mã ghép nối 6 chữ số.</string>
+    <string name="adb_pairing_action_enter_code">Nhập mã ghép nối</string>
+    <string name="adb_pairing_input_hint">Mã 6 chữ số</string>
+    <string name="adb_pairing_action_stop">Dừng</string>
+    <string name="adb_pairing_working_title">Đang ghép nối ADB không dây…</string>
+    <string name="adb_pairing_success_title">Ghép nối ADB thành công!</string>
+    <string name="adb_pairing_success_text">Đã kết nối với quyền uid=2000(shell). Quay lại XiaomiTool China để tiếp tục.</string>
+    <string name="adb_pairing_failed_title">Ghép nối thất bại</string>
+    <string name="adb_pairing_failed_text">%1$s</string>
+</resources>
