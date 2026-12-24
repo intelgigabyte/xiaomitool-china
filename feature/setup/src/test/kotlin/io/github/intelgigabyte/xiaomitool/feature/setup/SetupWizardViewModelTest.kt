@@ -19,6 +19,9 @@ class SetupWizardViewModelTest {
         vm.previousStep()
         assertEquals(SetupStep.WELCOME_DEVICE_CHECK, vm.uiState.value.currentStep)
 
+        vm.selectStep(SetupStep.DIAGNOSTICS)
+        assertEquals(SetupStep.DIAGNOSTICS, vm.uiState.value.currentStep)
+
         repeat(SetupStep.entries.size + 2) { vm.nextStep() }
         assertTrue(vm.uiState.value.isLastStep)
 

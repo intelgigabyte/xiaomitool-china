@@ -9,6 +9,8 @@ import io.github.intelgigabyte.xiaomitool.BuildConfig
 import io.github.intelgigabyte.xiaomitool.core.auth.AuthGate
 import io.github.intelgigabyte.xiaomitool.core.auth.AuthState
 import io.github.intelgigabyte.xiaomitool.data.AppLanguage
+import io.github.intelgigabyte.xiaomitool.data.LocalDeviceInspector
+import io.github.intelgigabyte.xiaomitool.data.LocalDeviceSnapshot
 import io.github.intelgigabyte.xiaomitool.data.ThemeMode
 import io.github.intelgigabyte.xiaomitool.data.UserPreferences
 import io.github.intelgigabyte.xiaomitool.data.UserPreferencesRepository
@@ -27,6 +29,7 @@ data class MainUiState(
     val authState: AuthState = AuthState.Bypassed,
     val canEnterMainApp: Boolean = true,
     val authRequiredFlag: Boolean = BuildConfig.AUTH_REQUIRED,
+    val deviceSnapshot: LocalDeviceSnapshot? = null,
     val lastLogExportPath: String? = null,
     val lastLogExportError: String? = null,
 )
@@ -35,36 +38,51 @@ data class MainUiState(
 class MainViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val authGate: AuthGate,
+    private val deviceInspector: LocalDeviceInspector,
     private val logger: AppLogger,
 ) : ViewModel() {
 
+    private val snapshotFlow = MutableStateFlow(deviceInspector.capture())
     private val exportStatus = MutableStateFlow<Pair<String?, String?>>(null to null)
 
     val uiState: StateFlow<MainUiState> = combine(
         preferencesRepository.preferences,
         authGate.authState,
+        snapshotFlow,
         exportStatus,
-    ) { prefs, authState, (exportPath, exportError) ->
+    ) { prefs, authState, snapshot, (exportPath, exportError) ->
         val allowed = !BuildConfig.AUTH_REQUIRED || authGate.canEnterMainApp(authState)
         MainUiState(
             preferences = prefs,
             authState = authState,
             canEnterMainApp = allowed,
             authRequiredFlag = BuildConfig.AUTH_REQUIRED,
+            deviceSnapshot = snapshot,
             lastLogExportPath = exportPath,
             lastLogExportError = exportError,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = MainUiState(),
+        initialValue = MainUiState(deviceSnapshot = snapshotFlow.value),
     )
 
     init {
+        val snap = snapshotFlow.value
         logger.log(
             level = LogLevel.INFO,
             tag = "MainViewModel",
-            message = "Initialized XiaomiTool China v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            message = "Initialized XiaomiTool China v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) on ${snap.manufacturer} ${snap.model} API ${snap.apiLevel}",
+        )
+    }
+
+    fun refreshDiagnostics() {
+        val snap = deviceInspector.capture()
+        snapshotFlow.value = snap
+        logger.log(
+            level = LogLevel.INFO,
+            tag = "Diagnostics",
+            message = "Refreshed probe: GMS=${snap.gmsProbe.installed}/${snap.gmsProbe.enabled}, AA=${snap.androidAutoProbe.installed}, WiFi=${snap.isWifiConnected}, GPS=${snap.isGpsEnabled}",
         )
     }
 

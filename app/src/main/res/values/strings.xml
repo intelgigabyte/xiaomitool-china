@@ -10,32 +10,50 @@
     <string name="auth_gate_subtitle">Account authentication is enabled on this build.</string>
 
     <string name="diagnostics_title">Device Diagnostics</string>
-    <string name="diagnostics_device_section">Device Information</string>
+    <string name="diagnostics_subtitle">Live local hardware &amp; Google services telemetry</string>
+    <string name="diagnostics_action_refresh">Refresh</string>
+    <string name="diagnostics_device_section">System Details</string>
+    <string name="diagnostics_packages_section">Google &amp; Android Auto Probe</string>
     <string name="diagnostics_label_manufacturer">Manufacturer</string>
-    <string name="diagnostics_label_model">Model</string>
-    <string name="diagnostics_label_android">Android Version</string>
+    <string name="diagnostics_label_model">Device</string>
+    <string name="diagnostics_label_android">Android OS</string>
+    <string name="diagnostics_label_wifi">Wi-Fi (ADB)</string>
+    <string name="diagnostics_label_gps">GNSS / GPS</string>
+    <string name="diagnostics_label_patch">Security Patch</string>
+    <string name="diagnostics_label_abi">CPU ABI</string>
     <string name="diagnostics_label_build">Build Fingerprint</string>
-    <string name="diagnostics_adb_section">ADB &amp; GMS Status</string>
-    <string name="diagnostics_adb_pending">Connect via on-device Wireless ADB in Phase 2–3 to inspect hidden GMS packages, HyperOS CN toggles, and GPS providers.</string>
+    <string name="diagnostics_status_ready">Ready</string>
+    <string name="diagnostics_status_off">Disabled</string>
+    <string name="diagnostics_pkg_gms">Google Play Services (GMS)</string>
+    <string name="diagnostics_pkg_gsf">Google Services Framework</string>
+    <string name="diagnostics_pkg_playstore">Google Play Store</string>
+    <string name="diagnostics_pkg_aa">Android Auto</string>
+    <string name="diagnostics_pkg_state_sys_enabled">System · Active</string>
+    <string name="diagnostics_pkg_state_enabled">Installed</string>
+    <string name="diagnostics_pkg_state_disabled">Disabled</string>
+    <string name="diagnostics_pkg_state_missing">Not detected</string>
+    <string name="diagnostics_adb_section">Deep ADB Shell Inspection</string>
+    <string name="diagnostics_adb_pending">Pair on-device Wireless ADB in Phases 2–3 to inspect hidden system GMS stubs, Xiaomi Security toggles, and SYSTEM_AUTOMOTIVE_PROJECTION role state.</string>
     <string name="diagnostics_export_logs">Export Diagnostics Log</string>
     <string name="diagnostics_export_success">Saved diagnostics log to %1$s</string>
     <string name="diagnostics_export_error">Failed to save diagnostics log: %1$s</string>
 
     <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Personalize appearance, language, and build preferences</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language_system">Follow system</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_vietnamese">Tiếng Việt</string>
 
     <string name="settings_theme_section">Appearance</string>
-    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_system">Auto</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color_title">Dynamic Color</string>
-    <string name="settings_dynamic_color_desc">Use Material You wallpaper colors on Android 12+</string>
+    <string name="settings_dynamic_color_desc">Match Material You wallpaper colors on Android 12+</string>
 
     <string name="settings_about_section">About</string>
-    <string name="settings_version_label">Version %1$s (%2$d)</string>
+    <string name="settings_version_label">Version %1$s (build %2$d)</string>
     <string name="settings_auth_flag_disabled">Account gate: Disabled (NoOp)</string>
     <string name="settings_auth_flag_enabled">Account gate: Enabled</string>
 </resources>

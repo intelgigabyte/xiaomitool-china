@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Reproducible release APK signing (PKCS12 RSA-4096, v2+v3) synced between local machine and GitHub Actions Secrets, verified via `apksigner` SHA-256 check.
   - Automated scripts: `scripts/setup-env.ps1`, `scripts/signing-init.ps1`, `scripts/signing-sync.ps1`, `scripts/build.ps1`, `scripts/build.sh`, `scripts/sync.ps1`.
   - GitHub Actions workflows: `.github/workflows/build.yml` and `.github/workflows/release.yml`.
+- **UI Modernization (HyperOS / Material 3):**
+  - Redesigned Setup Wizard with gradient hero card, animated progress, Settings deep-link quick actions, and interactive 8-step roadmap timeline.
+  - Upgraded Device Diagnostics with 2x2 Bento hardware/Wi-Fi/GPS telemetry tiles and live `PackageManager` probe for GMS, GSF, Play Store, and Android Auto.
+  - Upgraded Settings with segmented theme selector, language badges, Dynamic Color live swatches, and refined adaptive launcher icon.
 - **Phase 0 — Research & Feasibility Documentation:**
   - `docs/RESEARCH.md` analyzing `sn-00-x/aa4mg`, `Choultion-Rudas/AARoleFix`, `microG`, `Shizuku`, `libadb-android`, and Strategies A/B/C.
   - `docs/PERMISSIONS_MATRIX.md` categorizing all Android Auto permissions by protection level and ADB grantability.

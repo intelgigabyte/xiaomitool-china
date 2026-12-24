@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleDynamicColor = viewModel::setDynamicColor,
                     onSelectLanguage = viewModel::setLanguage,
+                    onRefreshDiagnostics = viewModel::refreshDiagnostics,
                     onExportDiagnosticsLog = viewModel::exportDiagnosticsLog,
                 )
             }

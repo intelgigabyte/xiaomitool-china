@@ -4,7 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Stylized navigation arrow / Android Auto inspired geometric emblem -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,28L30,76h10l6,-12h16l6,12h10L54,28zM54,46l5,10h-10L54,46z" />
+        android:pathData="M54,25 L79,76 C80,78 78.2,80 76.2,79.2 L54,69.5 L31.8,79.2 C29.8,80 28,78 29,76 L54,25 Z" />
+    <path
+        android:fillColor="#FF6900"
+        android:pathData="M54,43 L62.5,61 L54,57.2 L45.5,61 Z" />
 </vector>

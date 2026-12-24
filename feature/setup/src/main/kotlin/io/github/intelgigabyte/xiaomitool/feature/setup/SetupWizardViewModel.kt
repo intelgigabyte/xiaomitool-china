@@ -55,6 +55,7 @@ data class SetupWizardUiState(
     val canGoBack: Boolean get() = stepIndex > 0
     val isLastStep: Boolean get() = stepIndex == totalSteps - 1
     val progress: Float get() = (stepIndex + 1).toFloat() / totalSteps.toFloat()
+    val progressPercent: Int get() = (progress * 100).toInt()
 }
 
 @HiltViewModel
@@ -74,6 +75,10 @@ class SetupWizardViewModel @Inject constructor() : ViewModel() {
             val prevIdx = (state.stepIndex - 1).coerceAtLeast(0)
             state.copy(currentStep = SetupStep.entries[prevIdx])
         }
+    }
+
+    fun selectStep(step: SetupStep) {
+        _uiState.update { it.copy(currentStep = step) }
     }
 
     fun restart() {

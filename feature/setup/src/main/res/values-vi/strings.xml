@@ -1,32 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_title">Trình hướng dẫn cài đặt Android Auto</string>
+    <string name="setup_title">Cài đặt Android Auto</string>
+    <string name="setup_hero_badge">KHÔNG ROOT · ADB SHELL</string>
+    <string name="setup_hero_subtitle">Quy trình tự động hóa kích hoạt Android Auto trên Xiaomi ROM nội địa Trung Quốc mà không cần mở khóa bootloader.</string>
     <string name="setup_step_counter">Bước %1$d / %2$d</string>
+    <string name="setup_progress_percent">Tiến độ %1$d%%</string>
     <string name="setup_action_next">Tiếp tục</string>
     <string name="setup_action_back">Quay lại</string>
     <string name="setup_action_restart">Bắt đầu lại</string>
-    <string name="setup_phase_placeholder">Logic thực thi sẽ được kích hoạt ở Giai đoạn 2–7 sau khi hoàn thiện ghép nối ADB không dây và chẩn đoán thiết bị.</string>
+    <string name="setup_action_open_device_info">Mở Giới thiệu điện thoại</string>
+    <string name="setup_action_open_dev_options">Mở Tùy chọn nhà phát triển</string>
+    <string name="setup_action_open_wireless_adb">Mở Gỡ lỗi không dây</string>
+    <string name="setup_roadmap_title">Lộ trình thiết lập</string>
+    <string name="setup_status_done">Xong</string>
+    <string name="setup_status_active">Đang xem</string>
+    <string name="setup_status_upcoming">Chờ</string>
+    <string name="setup_phase_placeholder">Thực thi ADB tự động sẽ kích hoạt ở Giai đoạn 2–7. Bạn có thể xem trước toàn bộ bước và mở nhanh cài đặt hệ thống ngay bây giờ.</string>
 
     <string name="setup_step_welcome_title">Kiểm tra thiết bị &amp; ROM</string>
-    <string name="setup_step_welcome_desc">Nhận diện dòng máy Xiaomi/Redmi/POCO, bản ROM HyperOS/MIUI nội địa Trung Quốc, cấp độ Android API và trạng thái Wi-Fi.</string>
+    <string name="setup_step_welcome_desc">Nhận diện dòng máy Xiaomi/Redmi/POCO, bản ROM HyperOS/MIUI nội địa, cấp độ Android API và kết nối Wi-Fi.</string>
 
     <string name="setup_step_manual_title">Bật tùy chọn nhà phát triển &amp; bảo mật</string>
-    <string name="setup_step_manual_desc">Hướng dẫn bật Tùy chọn nhà phát triển, Gỡ lỗi USB, Gỡ lỗi USB (Cài đặt bảo mật), Cài đặt qua USB và Gỡ lỗi không dây.</string>
+    <string name="setup_step_manual_desc">Bật Tùy chọn nhà phát triển, Gỡ lỗi USB, Gỡ lỗi USB (Cài đặt bảo mật), Cài đặt qua USB và Gỡ lỗi không dây.</string>
 
     <string name="setup_step_pairing_title">Ghép nối ADB không dây trên máy</string>
-    <string name="setup_step_pairing_desc">Tự động tìm cổng ghép nối qua mDNS và nhập mã 6 chữ số trực tiếp từ thanh thông báo.</string>
+    <string name="setup_step_pairing_desc">Tự động tìm cổng ghép nối qua mDNS và nhập mã 6 chữ số trực tiếp từ khung trả lời thông báo.</string>
 
     <string name="setup_step_diagnostics_title">Chẩn đoán GMS &amp; chọn chiến lược</string>
     <string name="setup_step_diagnostics_desc">Kiểm tra gói GMS hệ thống bị ẩn và tự động đề xuất Chiến lược A (GMS gốc), B (microG) hoặc C (máy chủ trợ giúp).</string>
 
     <string name="setup_step_download_title">Tải xuống &amp; xác minh gói cài đặt</string>
-    <string name="setup_step_download_desc">Tải các gói cần thiết khi chạy kèm xác minh SHA-256 và chữ ký chứng chỉ.</string>
+    <string name="setup_step_download_desc">Tải các gói cần thiết khi chạy kèm xác minh SHA-256 và chứng chỉ chữ ký chính thức của Google.</string>
 
     <string name="setup_step_install_title">Cài đặt Split APK</string>
-    <string name="setup_step_install_desc">Cài đặt gói qua ADB shell pm install-create/write/commit kèm ghi nhật ký để có thể khôi phục.</string>
+    <string name="setup_step_install_desc">Cài đặt gói qua ADB shell pm install-create/write/commit kèm lịch sử để dễ dàng khôi phục.</string>
 
-    <string name="setup_step_permissions_title">Cấp quyền &amp; cấu hình MIUI/HyperOS</string>
-    <string name="setup_step_permissions_desc">Áp dụng ma trận quyền đã xác minh, bỏ giới hạn pin, tự khởi chạy và chạy nền.</string>
+    <string name="setup_step_permissions_title">Cấp quyền &amp; tối ưu HyperOS</string>
+    <string name="setup_step_permissions_desc">Áp dụng ma trận quyền đã xác minh, bỏ giới hạn pin, cho phép tự khởi chạy và chạy nền.</string>
 
     <string name="setup_step_verify_title">Kiểm tra cuối cùng &amp; GPS</string>
     <string name="setup_step_verify_desc">Kiểm tra khởi chạy Android Auto, sẵn sàng kết nối USB AOA, vị trí GPS và xuất báo cáo chẩn đoán.</string>
