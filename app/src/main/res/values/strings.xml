@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">XiaomiTool China</string>
 
-    <string name="nav_setup">Setup</string>
+    <string name="nav_setup">Control</string>
     <string name="nav_diagnostics">Diagnostics</string>
     <string name="nav_settings">Settings</string>
 
@@ -10,11 +10,10 @@
     <string name="auth_gate_subtitle">Account authentication is enabled on this build.</string>
 
     <string name="diagnostics_title">Device Diagnostics</string>
-    <string name="diagnostics_subtitle">Live local hardware &amp; Google services telemetry</string>
+    <string name="diagnostics_subtitle">Live hardware, GMS &amp; OS verification report</string>
     <string name="diagnostics_action_refresh">Refresh</string>
     <string name="diagnostics_device_section">System Details</string>
     <string name="diagnostics_packages_section">Google &amp; Android Auto Probe</string>
-    <string name="diagnostics_label_manufacturer">Manufacturer</string>
     <string name="diagnostics_label_model">Device</string>
     <string name="diagnostics_label_android">Android OS</string>
     <string name="diagnostics_label_wifi">Wi-Fi (ADB)</string>
@@ -32,17 +31,17 @@
     <string name="diagnostics_pkg_state_enabled">Installed</string>
     <string name="diagnostics_pkg_state_disabled">Disabled</string>
     <string name="diagnostics_pkg_state_missing">Not detected</string>
-    <string name="diagnostics_adb_section">Deep ADB Shell Inspection</string>
-    <string name="diagnostics_adb_pending">Pair Wireless ADB on the Setup tab (Step 3), then tap below to inspect hidden GMS priv-apps, GmsCnConfigOverlay, and automotive role.</string>
-    <string name="diagnostics_run_deep_adb">Run Deep ADB Diagnostics</string>
+    <string name="diagnostics_adb_section">Deep ADB Verification</string>
+    <string name="diagnostics_adb_pending">Pair Wireless ADB on the Control tab first to inspect hidden GMS packages, role state, and Error 22 cause.</string>
+    <string name="diagnostics_run_deep_adb">Run Deep ADB Verification</string>
     <string name="diagnostics_share_report">Share Report</string>
-    <string name="diagnostics_copied">Diagnostics report copied to clipboard.</string>
-    <string name="diagnostics_export_logs">Save Diagnostics Log to File</string>
-    <string name="diagnostics_export_success">Saved diagnostics log to %1$s</string>
-    <string name="diagnostics_export_error">Failed to save diagnostics log: %1$s</string>
+    <string name="diagnostics_copied">Report copied to clipboard.</string>
+    <string name="diagnostics_export_logs">Save Log to File</string>
+    <string name="diagnostics_export_success">Saved log to %1$s</string>
+    <string name="diagnostics_export_error">Failed to save log: %1$s</string>
 
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Personalize appearance, language, and build preferences</string>
+    <string name="settings_subtitle">Appearance, language, and build info</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language_system">Follow system</string>
     <string name="settings_language_english">English</string>
@@ -55,8 +54,9 @@
     <string name="settings_dynamic_color_title">Dynamic Color</string>
     <string name="settings_dynamic_color_desc">Match Material You wallpaper colors on Android 12+</string>
 
-    <string name="settings_about_section">About</string>
     <string name="settings_version_label">Version %1$s (build %2$d)</string>
-    <string name="settings_auth_flag_disabled">Account gate: Disabled (NoOp)</string>
-    <string name="settings_auth_flag_enabled">Account gate: Enabled</string>
+    <string name="settings_made_by">Made by Manh Dung</string>
+    <string name="settings_supported_devices">Xiaomi &amp; Redmi China ROM · HyperOS / MIUI · Android 11–17</string>
+    <string name="settings_auth_flag_disabled">Account gate: Off</string>
+    <string name="settings_auth_flag_enabled">Account gate: On</string>
 </resources>

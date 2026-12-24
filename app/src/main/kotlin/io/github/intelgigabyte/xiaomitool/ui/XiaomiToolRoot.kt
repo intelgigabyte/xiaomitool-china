@@ -139,7 +139,7 @@ fun XiaomiToolRoot(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
+                                text = "v${BuildConfig.VERSION_NAME} · Made by Manh Dung",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

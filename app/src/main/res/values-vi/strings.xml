@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">XiaomiTool China</string>
 
-    <string name="nav_setup">Cài đặt</string>
+    <string name="nav_setup">Điều khiển</string>
     <string name="nav_diagnostics">Chẩn đoán</string>
     <string name="nav_settings">Tùy chọn</string>
 
@@ -10,11 +10,10 @@
     <string name="auth_gate_subtitle">Xác thực tài khoản đang được bật trên bản dựng này.</string>
 
     <string name="diagnostics_title">Chẩn đoán thiết bị</string>
-    <string name="diagnostics_subtitle">Thông số phần cứng và dịch vụ Google theo thời gian thực</string>
+    <string name="diagnostics_subtitle">Thông số phần cứng, GMS &amp; báo cáo kiểm chứng OS</string>
     <string name="diagnostics_action_refresh">Làm mới</string>
     <string name="diagnostics_device_section">Chi tiết hệ thống</string>
     <string name="diagnostics_packages_section">Kiểm tra Google &amp; Android Auto</string>
-    <string name="diagnostics_label_manufacturer">Nhà sản xuất</string>
     <string name="diagnostics_label_model">Thiết bị</string>
     <string name="diagnostics_label_android">Hệ điều hành</string>
     <string name="diagnostics_label_wifi">Wi-Fi (ADB)</string>
@@ -32,17 +31,17 @@
     <string name="diagnostics_pkg_state_enabled">Đã cài đặt</string>
     <string name="diagnostics_pkg_state_disabled">Đang tắt</string>
     <string name="diagnostics_pkg_state_missing">Chưa phát hiện</string>
-    <string name="diagnostics_adb_section">Kiểm tra sâu qua ADB Shell</string>
-    <string name="diagnostics_adb_pending">Ghép nối ADB không dây ở tab Cài đặt (Bước 3), sau đó nhấn bên dưới để kiểm tra GMS priv-app bị ẩn, GmsCnConfigOverlay và role Android Auto.</string>
-    <string name="diagnostics_run_deep_adb">Chạy chẩn đoán sâu qua ADB</string>
+    <string name="diagnostics_adb_section">Kiểm chứng sâu qua ADB</string>
+    <string name="diagnostics_adb_pending">Hãy ghép nối ADB không dây ở tab Điều khiển trước để kiểm tra gói GMS ẩn, role và nguyên nhân Lỗi 22.</string>
+    <string name="diagnostics_run_deep_adb">Chạy kiểm chứng sâu qua ADB</string>
     <string name="diagnostics_share_report">Chia sẻ báo cáo</string>
-    <string name="diagnostics_copied">Đã sao chép báo cáo chẩn đoán vào bộ nhớ tạm.</string>
-    <string name="diagnostics_export_logs">Lưu nhật ký chẩn đoán ra tệp</string>
-    <string name="diagnostics_export_success">Đã lưu nhật ký chẩn đoán tại %1$s</string>
-    <string name="diagnostics_export_error">Không thể lưu nhật ký chẩn đoán: %1$s</string>
+    <string name="diagnostics_copied">Đã sao chép báo cáo vào bộ nhớ tạm.</string>
+    <string name="diagnostics_export_logs">Lưu nhật ký ra tệp</string>
+    <string name="diagnostics_export_success">Đã lưu nhật ký tại %1$s</string>
+    <string name="diagnostics_export_error">Không thể lưu nhật ký: %1$s</string>
 
     <string name="settings_title">Tùy chọn</string>
-    <string name="settings_subtitle">Tùy chỉnh giao diện, ngôn ngữ và thông tin bản dựng</string>
+    <string name="settings_subtitle">Giao diện, ngôn ngữ và thông tin bản dựng</string>
     <string name="settings_language_section">Ngôn ngữ</string>
     <string name="settings_language_system">Theo hệ thống</string>
     <string name="settings_language_english">English</string>
@@ -53,10 +52,11 @@
     <string name="settings_theme_light">Sáng</string>
     <string name="settings_theme_dark">Tối</string>
     <string name="settings_dynamic_color_title">Màu động (Dynamic Color)</string>
-    <string name="settings_dynamic_color_desc">Đồng bộ bảng màu Material You theo hình nền trên Android 12+</string>
+    <string name="settings_dynamic_color_desc">Đồng bộ màu Material You theo hình nền trên Android 12+</string>
 
-    <string name="settings_about_section">Giới thiệu</string>
     <string name="settings_version_label">Phiên bản %1$s (bản dựng %2$d)</string>
-    <string name="settings_auth_flag_disabled">Cổng tài khoản: Đang tắt (NoOp)</string>
-    <string name="settings_auth_flag_enabled">Cổng tài khoản: Đang bật</string>
+    <string name="settings_made_by">Made by Manh Dung</string>
+    <string name="settings_supported_devices">Xiaomi &amp; Redmi ROM nội địa · HyperOS / MIUI · Android 11–17</string>
+    <string name="settings_auth_flag_disabled">Cổng tài khoản: Tắt</string>
+    <string name="settings_auth_flag_enabled">Cổng tài khoản: Bật</string>
 </resources>

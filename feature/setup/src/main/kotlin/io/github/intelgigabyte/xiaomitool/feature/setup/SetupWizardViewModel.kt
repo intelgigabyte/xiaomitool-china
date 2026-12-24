@@ -1,12 +1,12 @@
 package io.github.intelgigabyte.xiaomitool.feature.setup
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,44 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class SetupStep(
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
-) {
-    WELCOME_DEVICE_CHECK(
-        titleRes = R.string.setup_step_welcome_title,
-        descriptionRes = R.string.setup_step_welcome_desc,
-    ),
-    GUIDED_MANUAL_STEPS(
-        titleRes = R.string.setup_step_manual_title,
-        descriptionRes = R.string.setup_step_manual_desc,
-    ),
-    WIRELESS_ADB_PAIRING(
-        titleRes = R.string.setup_step_pairing_title,
-        descriptionRes = R.string.setup_step_pairing_desc,
-    ),
-    DIAGNOSTICS(
-        titleRes = R.string.setup_step_diagnostics_title,
-        descriptionRes = R.string.setup_step_diagnostics_desc,
-    ),
-    ENABLE_GMS(
-        titleRes = R.string.setup_step_download_title,
-        descriptionRes = R.string.setup_step_download_desc,
-    ),
-    INSTALL_PACKAGES(
-        titleRes = R.string.setup_step_install_title,
-        descriptionRes = R.string.setup_step_install_desc,
-    ),
-    GRANT_PERMISSIONS(
-        titleRes = R.string.setup_step_permissions_title,
-        descriptionRes = R.string.setup_step_permissions_desc,
-    ),
-    FINAL_VERIFICATION(
-        titleRes = R.string.setup_step_verify_title,
-        descriptionRes = R.string.setup_step_verify_desc,
-    ),
-}
-
+/**
+ * Pure JVM-safe local readiness snapshot (no non-null Android Build.* defaults).
+ */
 data class LocalReadiness(
     val manufacturer: String = "",
     val model: String = "",
@@ -78,10 +43,14 @@ data class LocalReadiness(
     val devOptionsEnabled: Boolean = false,
     val usbDebuggingEnabled: Boolean = false,
     val wirelessDebuggingEnabled: Boolean = false,
-)
+    val androidAutoInstalled: Boolean = false,
+    val carWithInstalled: Boolean = false,
+) {
+    val allCoreTogglesReady: Boolean
+        get() = wifiConnected && devOptionsEnabled && usbDebuggingEnabled && wirelessDebuggingEnabled
+}
 
-data class SetupWizardUiState(
-    val currentStep: SetupStep = SetupStep.WELCOME_DEVICE_CHECK,
+data class ControlCenterUiState(
     val localReadiness: LocalReadiness = LocalReadiness(),
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
     val commandLogs: List<AdbCommandLog> = emptyList(),
@@ -90,18 +59,14 @@ data class SetupWizardUiState(
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
     val deepReport: DeepDiagnosticsReport? = null,
-    val gmsEnableReport: BatchActionReport? = null,
+    val lastActionReport: BatchActionReport? = null,
     val stagedApks: List<StagedApkInfo> = emptyList(),
     val installOutcome: InstallOutcome? = null,
-    val permissionsReport: BatchActionReport? = null,
-    val rollbackReport: BatchActionReport? = null,
 ) {
-    val stepIndex: Int get() = currentStep.ordinal
-    val totalSteps: Int get() = SetupStep.entries.size
-    val canGoBack: Boolean get() = stepIndex > 0
-    val isLastStep: Boolean get() = stepIndex == totalSteps - 1
-    val progress: Float get() = (stepIndex + 1).toFloat() / totalSteps.toFloat()
-    val progressPercent: Int get() = (progress * 100).toInt()
+    val isAdbConnected: Boolean get() = adbState is AdbConnectionState.Connected
+    val hasVerifiedReport: Boolean get() = deepReport != null
+    val isAndroidAutoReadyForAction: Boolean
+        get() = (deepReport?.androidAutoStatus?.versionName != null) || localReadiness.androidAutoInstalled
 }
 
 @HiltViewModel
@@ -113,8 +78,8 @@ class SetupWizardViewModel @Inject constructor(
     private val setupEngine: XiaomiSetupEngine,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SetupWizardUiState())
-    val uiState: StateFlow<SetupWizardUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(ControlCenterUiState())
+    val uiState: StateFlow<ControlCenterUiState> = _uiState.asStateFlow()
 
     init {
         refreshLocalReadiness()
@@ -155,6 +120,9 @@ class SetupWizardViewModel @Inject constructor(
             Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
         }.getOrDefault(false)
 
+        val aaInstalled = isPackageInstalled(XiaomiSetupEngine.ANDROID_AUTO_PKG)
+        val carWithInstalled = isPackageInstalled(XiaomiSetupEngine.CARWITH_PKG)
+
         _uiState.update {
             it.copy(
                 localReadiness = LocalReadiness(
@@ -168,32 +136,25 @@ class SetupWizardViewModel @Inject constructor(
                     devOptionsEnabled = devEnabled,
                     usbDebuggingEnabled = usbDebug,
                     wirelessDebuggingEnabled = wifiDebug,
+                    androidAutoInstalled = aaInstalled,
+                    carWithInstalled = carWithInstalled,
                 ),
             )
         }
     }
 
-    fun nextStep() {
-        _uiState.update { state ->
-            val nextIdx = (state.stepIndex + 1).coerceAtMost(SetupStep.entries.lastIndex)
-            state.copy(currentStep = SetupStep.entries[nextIdx], errorMessage = null, feedbackMessage = null)
-        }
-    }
-
-    fun previousStep() {
-        _uiState.update { state ->
-            val prevIdx = (state.stepIndex - 1).coerceAtLeast(0)
-            state.copy(currentStep = SetupStep.entries[prevIdx], errorMessage = null, feedbackMessage = null)
-        }
-    }
-
-    fun selectStep(step: SetupStep) {
-        _uiState.update { it.copy(currentStep = step, errorMessage = null, feedbackMessage = null) }
-    }
-
-    fun restart() {
-        _uiState.update { it.copy(currentStep = SetupStep.WELCOME_DEVICE_CHECK, errorMessage = null, feedbackMessage = null) }
-        refreshLocalReadiness()
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return runCatching {
+            val pm = context.packageManager
+            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(pkg, flags)
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun pairManually(host: String, portStr: String, code: String) {
@@ -205,22 +166,28 @@ class SetupWizardViewModel @Inject constructor(
         runTask("Pairing $host:$port…") {
             adbSession.pairAndConnect(host.trim().ifBlank { "127.0.0.1" }, port, code)
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Paired & connected (uid=${conn.shellUid})") }
+                    _uiState.update { it.copy(feedbackMessage = "Paired & connected (uid=${conn.shellUid}). Running verification…") }
+                    deepDiagnostics.runFullDiagnostics().onSuccess { report ->
+                        _uiState.update { it.copy(deepReport = report) }
+                    }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Pairing failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Pairing failed.") }
                 }
         }
     }
 
     fun autoConnectAdb() {
-        runTask("Auto-discovering Wireless ADB…") {
+        runTask("Connecting Wireless ADB…") {
             adbSession.autoConnect()
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid})") }
+                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid}). Verifying system…") }
+                    deepDiagnostics.runFullDiagnostics().onSuccess { report ->
+                        _uiState.update { it.copy(deepReport = report) }
+                    }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Auto-connect failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Auto-connect failed.") }
                 }
         }
     }
@@ -234,10 +201,13 @@ class SetupWizardViewModel @Inject constructor(
         runTask("Connecting to $host:$port…") {
             adbSession.connectManual(host.trim().ifBlank { "127.0.0.1" }, port)
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid})") }
+                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid}). Verifying system…") }
+                    deepDiagnostics.runFullDiagnostics().onSuccess { report ->
+                        _uiState.update { it.copy(deepReport = report) }
+                    }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Connect failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Connect failed.") }
                 }
         }
     }
@@ -249,43 +219,94 @@ class SetupWizardViewModel @Inject constructor(
         }
     }
 
-    fun runDeepDiagnostics() {
-        runTask("Running deep ADB diagnostics…") {
+    fun runOneTapAutoConfigure() {
+        runTask("Configuring GMS, permissions & HyperOS rules, then re-verifying…") {
+            setupEngine.runFullAutoSetup()
+                .onSuccess { outcome ->
+                    val action = outcome.actionReport
+                    val ver = outcome.verificationReport
+                    val summary = if (outcome.androidAutoInstalled) {
+                        "Applied ${action.successCount}/${action.totalCount} commands · OS verified ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} AA runtime perms."
+                    } else {
+                        "Enabled native GMS (${action.successCount}/${action.totalCount}). Android Auto is not installed yet — install from Play Store then run again."
+                    }
+                    _uiState.update {
+                        it.copy(
+                            lastActionReport = action,
+                            deepReport = ver,
+                            feedbackMessage = summary,
+                            errorMessage = if (action.requiresSecuritySettings) {
+                                "Xiaomi blocked pm grant/appops: Enable 'USB debugging (Security settings)' in Developer Options (requires Mi Account + SIM)."
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    refreshLocalReadiness()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Auto-configure failed.") }
+                }
+        }
+    }
+
+    fun runVerificationOnly() {
+        runTask("Querying OS state via ADB…") {
             deepDiagnostics.runFullDiagnostics()
                 .onSuccess { report ->
                     _uiState.update {
                         it.copy(
                             deepReport = report,
-                            feedbackMessage = "Diagnostics complete: ${report.romVariant} · ${report.recommendedStrategy}",
+                            feedbackMessage = "Verified: ${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount} AA perms · ${report.feasibilityVerdict}",
                         )
                     }
+                    refreshLocalReadiness()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Diagnostics failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Verification failed.") }
                 }
         }
     }
 
-    fun enableNativeGms() {
-        runTask("Enabling native GMS / GSF / Play Store…") {
-            setupEngine.enableNativeGms()
+    fun launchAndroidAuto() {
+        runTask("Launching Android Auto…") {
+            setupEngine.launchAndroidAuto()
+                .onSuccess { msg -> _uiState.update { it.copy(feedbackMessage = msg) } }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Could not launch Android Auto.") } }
+        }
+    }
+
+    fun launchCarWith() {
+        runTask("Launching Xiaomi CarWith…") {
+            setupEngine.launchXiaomiCarWith()
+                .onSuccess { msg -> _uiState.update { it.copy(feedbackMessage = msg) } }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Could not launch CarWith.") } }
+        }
+    }
+
+    fun rollbackChanges() {
+        runTask("Reverting ADB changes…") {
+            setupEngine.rollbackChanges()
                 .onSuccess { report ->
                     _uiState.update {
                         it.copy(
-                            gmsEnableReport = report,
-                            feedbackMessage = "Completed ${report.successCount}/${report.totalCount} GMS actions.",
+                            lastActionReport = report,
+                            feedbackMessage = "Reverted ${report.successCount}/${report.totalCount} changes.",
                         )
+                    }
+                    deepDiagnostics.runFullDiagnostics().onSuccess { ver ->
+                        _uiState.update { it.copy(deepReport = ver) }
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "GMS enable failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Rollback failed.") }
                 }
         }
     }
 
     fun stageLocalApks(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        runTask("Inspecting & verifying selected APK(s)…") {
+        runTask("Verifying selected APK file(s)…") {
             installer.stageFromUris(uris)
                 .onSuccess { staged ->
                     _uiState.update {
@@ -297,32 +318,7 @@ class SetupWizardViewModel @Inject constructor(
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to inspect APK(s)") }
-                }
-        }
-    }
-
-    fun downloadAndStageApk(url: String, expectedSha256: String) {
-        runTask("Downloading APK…") {
-            installer.downloadAndStage(
-                url = url,
-                expectedSha256 = expectedSha256.ifBlank { null },
-                onProgress = { read, total ->
-                    val pct = if (total > 0) "${(read * 100 / total)}%" else "${read / 1024} KB"
-                    _uiState.update { it.copy(busyMessage = "Downloading… $pct") }
-                },
-            )
-                .onSuccess { staged ->
-                    _uiState.update {
-                        it.copy(
-                            stagedApks = staged,
-                            installOutcome = null,
-                            feedbackMessage = "Downloaded & verified ${staged.size} APK file(s).",
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Download failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to inspect APK(s).") }
                 }
         }
     }
@@ -330,10 +326,10 @@ class SetupWizardViewModel @Inject constructor(
     fun installStagedApks() {
         val apks = _uiState.value.stagedApks
         if (apks.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Select or download APK file(s) first.") }
+            _uiState.update { it.copy(errorMessage = "Select APK file(s) first.") }
             return
         }
-        runTask("Installing via ADB (Play Store source)…") {
+        runTask("Installing via ADB (source=com.android.vending)…") {
             installer.installViaAdb(
                 apks = apks,
                 onStatus = { status -> _uiState.update { it.copy(busyMessage = status) } },
@@ -342,7 +338,7 @@ class SetupWizardViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             installOutcome = outcome,
-                            feedbackMessage = if (outcome.requiresInstallViaUsbToggle) null else "Install succeeded: ${outcome.installedPackageNames.joinToString()}",
+                            feedbackMessage = if (outcome.requiresInstallViaUsbToggle) null else "Installed: ${outcome.installedPackageNames.joinToString()}",
                             errorMessage = if (outcome.requiresInstallViaUsbToggle) {
                                 "Blocked by Xiaomi: Enable 'Install via USB' in Developer Options and retry."
                             } else {
@@ -350,56 +346,10 @@ class SetupWizardViewModel @Inject constructor(
                             },
                         )
                     }
+                    refreshLocalReadiness()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "APK install failed") }
-                }
-        }
-    }
-
-    fun applyPermissionsMatrix() {
-        runTask("Applying Android Auto permissions matrix…") {
-            setupEngine.applyAndroidAutoPermissions()
-                .onSuccess { report ->
-                    _uiState.update {
-                        it.copy(
-                            permissionsReport = report,
-                            feedbackMessage = "Granted ${report.successCount}/${report.totalCount} items.",
-                            errorMessage = if (report.requiresSecuritySettings) {
-                                "Xiaomi blocked pm grant/appops: Enable 'USB debugging (Security settings)' in Developer Options (requires Mi Account + SIM)."
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Permission grant failed") }
-                }
-        }
-    }
-
-    fun launchAndroidAuto() {
-        runTask("Launching Android Auto…") {
-            setupEngine.launchAndroidAuto()
-                .onSuccess { msg -> _uiState.update { it.copy(feedbackMessage = msg) } }
-                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Launch failed") } }
-        }
-    }
-
-    fun rollbackChanges() {
-        runTask("Reverting changes…") {
-            setupEngine.rollbackChanges()
-                .onSuccess { report ->
-                    _uiState.update {
-                        it.copy(
-                            rollbackReport = report,
-                            feedbackMessage = "Reverted ${report.successCount}/${report.totalCount} changes.",
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Rollback failed") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "APK install failed.") }
                 }
         }
     }
