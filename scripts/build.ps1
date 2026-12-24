@@ -115,7 +115,7 @@ try {
         }
         Write-Host $verifyOut
 
-        $mActual = [regex]::Match($verifyOut, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)')
+        $mActual = [regex]::Match($verifyOut, 'certificate SHA-256 digest:\s*([0-9a-fA-F]+)')
         if (-not $mActual.Success) {
             throw "Could not parse Signer #1 SHA-256 digest from apksigner output."
         }

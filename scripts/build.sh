@@ -46,7 +46,7 @@ if [ "$DEBUG_BUILD" -eq 0 ]; then
   APKSIGNER="$(find "${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools" -name apksigner | sort -V | tail -n 1)"
   VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$OUT_APK")"
   echo "$VERIFY_OUT"
-  ACTUAL_SHA256="$(echo "$VERIFY_OUT" | grep -i 'Signer #1 certificate SHA-256 digest:' | awk '{print tolower($NF)}')"
+  ACTUAL_SHA256="$(echo "$VERIFY_OUT" | grep -iE 'certificate SHA-256 digest:' | head -n 1 | awk '{print tolower($NF)}')"
   EXPECTED_SHA256="${ANDROID_CERT_SHA256:-}"
   if [ -z "$EXPECTED_SHA256" ] && [ -f docs/SIGNING.md ]; then
     EXPECTED_SHA256="$(grep -oE '[0-9a-fA-F]{64}' docs/SIGNING.md | head -n 1 | tr '[:upper:]' '[:lower:]')"
