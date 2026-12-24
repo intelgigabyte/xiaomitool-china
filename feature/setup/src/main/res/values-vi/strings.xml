@@ -2,42 +2,104 @@
 <resources>
     <string name="setup_title">Cài đặt Android Auto</string>
     <string name="setup_hero_badge">KHÔNG ROOT · ADB SHELL</string>
-    <string name="setup_hero_subtitle">Quy trình tự động hóa kích hoạt Android Auto trên Xiaomi ROM nội địa Trung Quốc mà không cần mở khóa bootloader.</string>
+    <string name="setup_hero_subtitle">Công cụ ADB không dây thực thi trực tiếp trên máy cho Xiaomi HyperOS / MIUI nội địa.</string>
     <string name="setup_step_counter">Bước %1$d / %2$d</string>
-    <string name="setup_progress_percent">Tiến độ %1$d%%</string>
-    <string name="setup_action_next">Tiếp tục</string>
+    <string name="setup_progress_percent">%1$d%%</string>
+    <string name="setup_action_next">Tiếp theo</string>
     <string name="setup_action_back">Quay lại</string>
     <string name="setup_action_restart">Bắt đầu lại</string>
+    <string name="setup_action_refresh">Quét lại</string>
     <string name="setup_action_open_device_info">Mở Giới thiệu điện thoại</string>
     <string name="setup_action_open_dev_options">Mở Tùy chọn nhà phát triển</string>
     <string name="setup_action_open_wireless_adb">Mở Gỡ lỗi không dây</string>
+    <string name="setup_action_open_google_services">Mở Tài khoản &amp; đồng bộ (Dịch vụ Google cơ bản)</string>
+    <string name="setup_action_open_autostart">Mở Tự khởi chạy MIUI</string>
+
+    <string name="setup_adb_disconnected">ADB: Chưa kết nối</string>
+    <string name="setup_adb_listening">ADB: Đang dò cổng ghép nối…</string>
+    <string name="setup_adb_pairing_found">ADB: Đã thấy cổng %1$d — nhập mã ở thông báo</string>
+    <string name="setup_adb_connecting">ADB: Đang kết nối…</string>
+    <string name="setup_adb_connected">ADB đã kết nối · uid=%1$d (shell)</string>
+    <string name="setup_adb_error">Lỗi ADB</string>
+
+    <string name="setup_check_dev_options">Tùy chọn nhà phát triển</string>
+    <string name="setup_check_usb_debug">Gỡ lỗi USB</string>
+    <string name="setup_check_wifi_debug">Gỡ lỗi không dây</string>
+    <string name="setup_check_wifi">Đã kết nối Wi-Fi</string>
+    <string name="setup_check_on">BẬT</string>
+    <string name="setup_check_off">TẮT</string>
+    <string name="setup_manual_xiaomi_note">Trên HyperOS / MIUI nội địa Trung Quốc, hãy bật thêm "Cài đặt qua USB" và "Gỡ lỗi USB (Cài đặt bảo mật)" trong Tùy chọn nhà phát triển (yêu cầu tài khoản Mi + SIM).</string>
+
+    <string name="setup_pair_start_notification">Bật thông báo ghép nối &amp; mở Cài đặt</string>
+    <string name="setup_pair_auto_connect">Tự động kết nối ADB không dây</string>
+    <string name="setup_pair_disconnect">Ngắt kết nối ADB</string>
+    <string name="setup_pair_manual_header">Ghép nối / Kết nối thủ công (Chia đôi màn hình)</string>
+    <string name="setup_pair_host_label">Địa chỉ IP</string>
+    <string name="setup_pair_port_label">Cổng (Port)</string>
+    <string name="setup_pair_code_label">Mã ghép nối 6 chữ số</string>
+    <string name="setup_pair_btn_pair">Ghép nối &amp; Kết nối</string>
+    <string name="setup_pair_btn_connect">Chỉ kết nối</string>
+
+    <string name="setup_diag_run_btn">Chạy chẩn đoán sâu qua ADB</string>
+    <string name="setup_diag_need_adb">Hãy kết nối ADB không dây ở Bước 3 trước để chạy chẩn đoán sâu.</string>
+    <string name="setup_diag_verdict_full">Phát hiện đủ quyền hệ thống: Cả GMS và Android Auto đều là ứng dụng hệ thống đặc quyền (priv-app).</string>
+    <string name="setup_diag_verdict_cn_blocked">Đánh giá trung thực ROM nội địa CN: Máy CÓ sẵn GMS đặc quyền (Chiến lược A bật được Google Play, Maps, GPS). Tuy nhiên Android Auto KHÔNG nằm trong /system/priv-app và GmsCnConfigOverlay lược bỏ role SYSTEM_AUTOMOTIVE_PROJECTION — màn hình xe thường báo Lỗi kết nối 22 nếu không mở khóa bootloader (Xiaomi.eu hoặc root aa4mg + AARoleFix). Bạn vẫn có thể chạy tiếp Bước 5–8 để hoàn thiện tối đa những gì ADB cho phép và kiểm chứng trên xe.</string>
+    <string name="setup_diag_verdict_no_gms">Không tìm thấy GMS đặc quyền cài sẵn trên /system hoặc /product. Chiến lược B (microG) chỉ mang tính thử nghiệm vì HyperOS CN không hỗ trợ giả mạo chữ ký.</string>
+
+    <string name="setup_gms_enable_btn">Kích hoạt GMS / GSF / Play Store gốc qua ADB</string>
+    <string name="setup_gms_hint">Bật các gói GMS hệ thống bị ẩn, bỏ giới hạn pin Doze, cho phép chạy nền và Tự khởi chạy MIUI.</string>
+
+    <string name="setup_install_pick_files">Chọn file APK / .apkm / .apks / .xapk</string>
+    <string name="setup_install_url_label">Hoặc tải APK/bundle từ đường dẫn HTTPS</string>
+    <string name="setup_install_sha_label">Mã SHA-256 kỳ vọng (tùy chọn)</string>
+    <string name="setup_install_download_btn">Tải xuống &amp; Xác minh</string>
+    <string name="setup_install_run_adb">Cài đặt qua ADB (nguồn Play Store)</string>
+    <string name="setup_install_open_apkmirror_aa">Mở trang tải Android Auto (APKMirror)</string>
+    <string name="setup_install_open_apkmirror_gms">Mở trang tải Play Services (APKMirror)</string>
+    <string name="setup_install_google_verified">Đã xác minh chữ ký Google chính thức</string>
+    <string name="setup_install_custom_signer">Chữ ký bên thứ ba / không phải Google</string>
+
+    <string name="setup_perm_apply_btn">Cấp toàn bộ Ma trận quyền &amp; tối ưu HyperOS</string>
+    <string name="setup_perm_hint">Cấp đủ 15 quyền runtime, WRITE_SECURE_SETTINGS, mở khóa Cài đặt bị hạn chế, bỏ tối ưu pin, quyền đọc thông báo, Tự khởi chạy MIUI và kiểm tra role SYSTEM_AUTOMOTIVE_PROJECTION.</string>
+
+    <string name="setup_verify_launch_aa">Khởi chạy Android Auto</string>
+    <string name="setup_verify_share_report">Chia sẻ báo cáo chẩn đoán</string>
+    <string name="setup_verify_rollback">Hoàn tác các thay đổi</string>
+    <string name="setup_verify_rollback_confirm_title">Hoàn tác thay đổi?</string>
+    <string name="setup_verify_rollback_confirm_body">Thao tác này khôi phục danh sách bỏ tối ưu pin và AppOps đã áp dụng. Không đụng chạm bất kỳ ứng dụng hệ thống Xiaomi nào.</string>
+    <string name="setup_verify_confirm">Xác nhận</string>
+    <string name="setup_verify_cancel">Hủy</string>
+
+    <string name="setup_console_title">Nhật ký lệnh ADB trực tiếp (%1$d)</string>
+    <string name="setup_console_empty">Chưa có lệnh ADB nào được thực thi.</string>
+    <string name="setup_console_clear">Xóa</string>
+
     <string name="setup_roadmap_title">Lộ trình thiết lập</string>
     <string name="setup_status_done">Xong</string>
-    <string name="setup_status_active">Đang xem</string>
+    <string name="setup_status_active">Đang mở</string>
     <string name="setup_status_upcoming">Chờ</string>
-    <string name="setup_phase_placeholder">Thực thi ADB tự động sẽ kích hoạt ở Giai đoạn 2–7. Bạn có thể xem trước toàn bộ bước và mở nhanh cài đặt hệ thống ngay bây giờ.</string>
 
     <string name="setup_step_welcome_title">Kiểm tra thiết bị &amp; ROM</string>
-    <string name="setup_step_welcome_desc">Nhận diện dòng máy Xiaomi/Redmi/POCO, bản ROM HyperOS/MIUI nội địa, cấp độ Android API và kết nối Wi-Fi.</string>
+    <string name="setup_step_welcome_desc">Nhận diện dòng máy Xiaomi/Redmi/POCO, ROM HyperOS/MIUI nội địa, Android API và trạng thái Wi-Fi.</string>
 
     <string name="setup_step_manual_title">Bật tùy chọn nhà phát triển &amp; bảo mật</string>
-    <string name="setup_step_manual_desc">Bật Tùy chọn nhà phát triển, Gỡ lỗi USB, Gỡ lỗi USB (Cài đặt bảo mật), Cài đặt qua USB và Gỡ lỗi không dây.</string>
+    <string name="setup_step_manual_desc">Tự động nhận diện Tùy chọn nhà phát triển, Gỡ lỗi USB, Gỡ lỗi không dây và mở nhanh mục bảo mật Xiaomi.</string>
 
     <string name="setup_step_pairing_title">Ghép nối ADB không dây trên máy</string>
-    <string name="setup_step_pairing_desc">Tự động tìm cổng ghép nối qua mDNS và nhập mã 6 chữ số trực tiếp từ khung trả lời thông báo.</string>
+    <string name="setup_step_pairing_desc">Ghép nối qua mDNS + trả lời trực tiếp trên thông báo hoặc chia đôi màn hình để lấy quyền uid=2000(shell).</string>
 
-    <string name="setup_step_diagnostics_title">Chẩn đoán GMS &amp; chọn chiến lược</string>
-    <string name="setup_step_diagnostics_desc">Kiểm tra gói GMS hệ thống bị ẩn và tự động đề xuất Chiến lược A (GMS gốc), B (microG) hoặc C (máy chủ trợ giúp).</string>
+    <string name="setup_step_diagnostics_title">Chẩn đoán sâu ADB &amp; Chiến lược</string>
+    <string name="setup_step_diagnostics_desc">Kiểm tra gói GMS đặc quyền ẩn, GmsCnConfigOverlay, role trình chiếu xe và dịch vụ định vị GPS.</string>
 
-    <string name="setup_step_download_title">Tải xuống &amp; xác minh gói cài đặt</string>
-    <string name="setup_step_download_desc">Tải các gói cần thiết khi chạy kèm xác minh SHA-256 và chứng chỉ chữ ký chính thức của Google.</string>
+    <string name="setup_step_download_title">Kích hoạt GMS gốc (Chiến lược A)</string>
+    <string name="setup_step_download_desc">Đánh thức Google Play Services, GSF, Play Store cài sẵn và gỡ giới hạn chạy nền HyperOS.</string>
 
-    <string name="setup_step_install_title">Cài đặt Split APK</string>
-    <string name="setup_step_install_desc">Cài đặt gói qua ADB shell pm install-create/write/commit kèm lịch sử để dễ dàng khôi phục.</string>
+    <string name="setup_step_install_title">Cài đặt &amp; xác minh Android Auto APK</string>
+    <string name="setup_step_install_desc">Xác minh SHA-256 + chữ ký Google và cài Split APK qua pm install-create -i com.android.vending.</string>
 
     <string name="setup_step_permissions_title">Cấp quyền &amp; tối ưu HyperOS</string>
-    <string name="setup_step_permissions_desc">Áp dụng ma trận quyền đã xác minh, bỏ giới hạn pin, cho phép tự khởi chạy và chạy nền.</string>
+    <string name="setup_step_permissions_desc">Áp dụng ma trận quyền đã xác minh, mở khóa cài đặt hạn chế, quyền thông báo và tự khởi chạy MIUI.</string>
 
-    <string name="setup_step_verify_title">Kiểm tra cuối cùng &amp; GPS</string>
-    <string name="setup_step_verify_desc">Kiểm tra khởi chạy Android Auto, sẵn sàng kết nối USB AOA, vị trí GPS và xuất báo cáo chẩn đoán.</string>
+    <string name="setup_step_verify_title">Kiểm tra, khởi chạy &amp; khôi phục</string>
+    <string name="setup_step_verify_desc">Khởi chạy Android Auto, xuất/chia sẻ báo cáo chẩn đoán chi tiết hoặc hoàn tác an toàn.</string>
 </resources>

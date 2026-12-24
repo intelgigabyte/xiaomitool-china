@@ -6,8 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.intelgigabyte.xiaomitool.BuildConfig
+import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
+import io.github.intelgigabyte.xiaomitool.core.adb.AdbSessionRepository
 import io.github.intelgigabyte.xiaomitool.core.auth.AuthGate
 import io.github.intelgigabyte.xiaomitool.core.auth.AuthState
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepAdbDiagnosticsEngine
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepDiagnosticsReport
 import io.github.intelgigabyte.xiaomitool.data.AppLanguage
 import io.github.intelgigabyte.xiaomitool.data.LocalDeviceInspector
 import io.github.intelgigabyte.xiaomitool.data.LocalDeviceSnapshot
@@ -24,12 +28,20 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class DeepDiagnosticsState(
+    val running: Boolean = false,
+    val report: DeepDiagnosticsReport? = null,
+    val error: String? = null,
+)
+
 data class MainUiState(
     val preferences: UserPreferences = UserPreferences(),
     val authState: AuthState = AuthState.Bypassed,
     val canEnterMainApp: Boolean = true,
     val authRequiredFlag: Boolean = BuildConfig.AUTH_REQUIRED,
     val deviceSnapshot: LocalDeviceSnapshot? = null,
+    val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
+    val deepDiagnostics: DeepDiagnosticsState = DeepDiagnosticsState(),
     val lastLogExportPath: String? = null,
     val lastLogExportError: String? = null,
 )
@@ -39,18 +51,27 @@ class MainViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val authGate: AuthGate,
     private val deviceInspector: LocalDeviceInspector,
+    private val adbSession: AdbSessionRepository,
+    private val deepDiagnosticsEngine: DeepAdbDiagnosticsEngine,
     private val logger: AppLogger,
 ) : ViewModel() {
 
     private val snapshotFlow = MutableStateFlow(deviceInspector.capture())
+    private val deepDiagFlow = MutableStateFlow(DeepDiagnosticsState())
     private val exportStatus = MutableStateFlow<Pair<String?, String?>>(null to null)
 
-    val uiState: StateFlow<MainUiState> = combine(
+    private val coreFlow = combine(
         preferencesRepository.preferences,
         authGate.authState,
         snapshotFlow,
+    ) { prefs, authState, snapshot -> Triple(prefs, authState, snapshot) }
+
+    val uiState: StateFlow<MainUiState> = combine(
+        coreFlow,
+        adbSession.connectionState,
+        deepDiagFlow,
         exportStatus,
-    ) { prefs, authState, snapshot, (exportPath, exportError) ->
+    ) { (prefs, authState, snapshot), adbState, deepDiag, (exportPath, exportError) ->
         val allowed = !BuildConfig.AUTH_REQUIRED || authGate.canEnterMainApp(authState)
         MainUiState(
             preferences = prefs,
@@ -58,6 +79,8 @@ class MainViewModel @Inject constructor(
             canEnterMainApp = allowed,
             authRequiredFlag = BuildConfig.AUTH_REQUIRED,
             deviceSnapshot = snapshot,
+            adbState = adbState,
+            deepDiagnostics = deepDiag,
             lastLogExportPath = exportPath,
             lastLogExportError = exportError,
         )
@@ -72,7 +95,7 @@ class MainViewModel @Inject constructor(
         logger.log(
             level = LogLevel.INFO,
             tag = "MainViewModel",
-            message = "Initialized XiaomiTool China v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) on ${snap.manufacturer} ${snap.model} API ${snap.apiLevel}",
+            message = "Initialized XiaomiTool China v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) on ${snap.manufacturer} ${snap.model} (${snap.osVersionLabel}/${snap.romVariant}) API ${snap.apiLevel}",
         )
     }
 
@@ -82,8 +105,31 @@ class MainViewModel @Inject constructor(
         logger.log(
             level = LogLevel.INFO,
             tag = "Diagnostics",
-            message = "Refreshed probe: GMS=${snap.gmsProbe.installed}/${snap.gmsProbe.enabled}, AA=${snap.androidAutoProbe.installed}, WiFi=${snap.isWifiConnected}, GPS=${snap.isGpsEnabled}",
+            message = "Local probe: ROM=${snap.romVariant}, GMS=${snap.gmsProbe.installed}/${snap.gmsProbe.enabled}, AA=${snap.androidAutoProbe.installed}, WiFi=${snap.isWifiConnected}, GPS=${snap.isGpsEnabled}",
         )
+    }
+
+    fun runDeepAdbDiagnostics() {
+        if (deepDiagFlow.value.running) return
+        viewModelScope.launch {
+            deepDiagFlow.value = deepDiagFlow.value.copy(running = true, error = null)
+            deepDiagnosticsEngine.runFullDiagnostics()
+                .onSuccess { report ->
+                    deepDiagFlow.value = DeepDiagnosticsState(running = false, report = report, error = null)
+                    logger.log(LogLevel.INFO, "DeepDiagnostics", "Verdict=${report.feasibilityVerdict}, Strategy=${report.recommendedStrategy}")
+                }
+                .onFailure { err ->
+                    val msg = err.message ?: err.javaClass.simpleName
+                    deepDiagFlow.value = deepDiagFlow.value.copy(running = false, error = msg)
+                    logger.log(LogLevel.ERROR, "DeepDiagnostics", "Failed: $msg")
+                }
+        }
+    }
+
+    fun buildShareableDiagnosticsText(): String {
+        val deep = deepDiagFlow.value.report?.toShareableReport()
+        val local = snapshotFlow.value.toPlainSummary()
+        return if (deep != null) "$deep\n\n$local" else local
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -115,6 +161,7 @@ class MainViewModel @Inject constructor(
 
     fun exportDiagnosticsLog() {
         viewModelScope.launch {
+            logger.log(LogLevel.INFO, "Export", buildShareableDiagnosticsText())
             logger.exportToFile()
                 .onSuccess { file ->
                     exportStatus.value = file.absolutePath to null

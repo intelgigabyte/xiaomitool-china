@@ -110,6 +110,6 @@ We inspected the full repository tree, `customize.sh`, `uninstall.sh`, `README.m
 1. Does the user's specific HyperOS CN ROM already include a hidden `com.google.android.projection.gearhead` stub in `/product/priv-app`, or only `com.google.android.gms` / `com.google.android.gsf`?
 2. Does `cmd role add-role-holder --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION com.google.android.projection.gearhead` succeed via ADB shell on HyperOS 1/2 CN, or fail with `SecurityException` / role-ineligible error?
 3. When Strategy A is enabled and all ADB-grantable permissions are applied, how far does Android Auto get with **Desktop Head Unit (DHU)** and a **real car head unit** (launch settings only, UI projection with missing call/audio controls, or hard block on USB AOA / `REQUEST_COMPANION_PROFILE_AUTOMOTIVE_PROJECTION`)?
-4. If full native USB Android Auto projection proves strictly blocked by missing `priv-app` + `GmsCnConfigOverlay` on locked-bootloader CN ROMs, the honest minimum viable alternatives to present to the user are:
-   - Unlocking bootloader → flashing Global/EEA/Xiaomi.eu ROM or Magisk + `aa4mg` + `AARoleFix`, OR
-   - Using Xiaomi's native **CarWith** (Baidu CarLife / ICCOA Carlink) bridge adapters if the bootloader must remain locked.
+4. If full native USB Android Auto projection proves strictly blocked by **Communication Error 22 ("Android Auto must be pre-installed")** due to missing `/system/priv-app` + `GmsCnConfigOverlay` on locked-bootloader CN ROMs, the honest minimum viable alternatives to present to the user are:
+   - Unlocking bootloader → flashing **Xiaomi.eu / Global / EEA ROM** (includes native system-level AA + `GmsConfigOverlayCommon.apk`), OR Magisk/KernelSU + `aa4mg` + `AARoleFix`, OR
+   - Using Xiaomi's native **CarWith** (Baidu CarLife / ICCOA Carlink) + Carlinkit/bridge adapter if the bootloader must remain permanently locked.

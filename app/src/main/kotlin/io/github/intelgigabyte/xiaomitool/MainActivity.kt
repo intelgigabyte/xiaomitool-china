@@ -31,7 +31,9 @@ class MainActivity : AppCompatActivity() {
                     onToggleDynamicColor = viewModel::setDynamicColor,
                     onSelectLanguage = viewModel::setLanguage,
                     onRefreshDiagnostics = viewModel::refreshDiagnostics,
+                    onRunDeepAdbDiagnostics = viewModel::runDeepAdbDiagnostics,
                     onExportDiagnosticsLog = viewModel::exportDiagnosticsLog,
+                    buildShareReport = viewModel::buildShareableDiagnosticsText,
                 )
             }
         }

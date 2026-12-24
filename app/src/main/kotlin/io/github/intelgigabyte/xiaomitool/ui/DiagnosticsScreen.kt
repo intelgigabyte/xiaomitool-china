@@ -1,5 +1,8 @@
 package io.github.intelgigabyte.xiaomitool.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -32,24 +37,33 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.intelgigabyte.xiaomitool.R
+import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
 import io.github.intelgigabyte.xiaomitool.data.LocalDeviceSnapshot
 import io.github.intelgigabyte.xiaomitool.data.LocalPackageProbe
 import io.github.intelgigabyte.xiaomitool.ui.theme.StatusAmber
@@ -58,12 +72,19 @@ import io.github.intelgigabyte.xiaomitool.ui.theme.StatusEmerald
 @Composable
 fun DiagnosticsScreen(
     snapshot: LocalDeviceSnapshot?,
+    adbState: AdbConnectionState,
+    deepDiagnostics: DeepDiagnosticsState,
     lastExportPath: String?,
     lastExportError: String?,
     onRefresh: () -> Unit,
+    onRunDeepDiagnostics: () -> Unit,
     onExportLog: () -> Unit,
+    buildShareReport: () -> String,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var copiedNotice by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -104,14 +125,14 @@ fun DiagnosticsScreen(
                 BentoMetricTile(
                     icon = Icons.Rounded.Smartphone,
                     label = stringResource(R.string.diagnostics_label_model),
-                    value = "${snapshot.manufacturer} ${snapshot.model}",
+                    value = "${snapshot.manufacturer} ${snapshot.model}\n${snapshot.osVersionLabel} (${snapshot.romVariant})",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 BentoMetricTile(
                     icon = Icons.Rounded.Android,
                     label = stringResource(R.string.diagnostics_label_android),
-                    value = "Android ${snapshot.androidRelease} (API ${snapshot.apiLevel})",
+                    value = "Android ${snapshot.androidRelease}\nAPI ${snapshot.apiLevel}",
                     tint = StatusEmerald,
                     modifier = Modifier.weight(1f),
                 )
@@ -137,13 +158,13 @@ fun DiagnosticsScreen(
                 BentoMetricTile(
                     icon = Icons.Rounded.GpsFixed,
                     label = stringResource(R.string.diagnostics_label_gps),
-                    value = stringResource(
-                        if (snapshot.isGpsEnabled) {
-                            R.string.diagnostics_status_ready
-                        } else {
-                            R.string.diagnostics_status_off
-                        },
-                    ),
+                    value = if (snapshot.locationProviders.isNotEmpty()) {
+                        snapshot.locationProviders.joinToString(", ")
+                    } else {
+                        stringResource(
+                            if (snapshot.isGpsEnabled) R.string.diagnostics_status_ready else R.string.diagnostics_status_off,
+                        )
+                    },
                     tint = if (snapshot.isGpsEnabled) StatusEmerald else StatusAmber,
                     modifier = Modifier.weight(1f),
                 )
@@ -153,9 +174,7 @@ fun DiagnosticsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -184,13 +203,98 @@ fun DiagnosticsScreen(
                 }
             }
 
+            // Deep ADB Diagnostics Card (LIVE EXECUTABLE!)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Terminal,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.diagnostics_adb_section),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = if (adbState is AdbConnectionState.Connected) {
+                                    "Connected (uid=${adbState.shellUid})"
+                                } else {
+                                    stringResource(R.string.diagnostics_adb_pending)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onRunDeepDiagnostics,
+                        enabled = adbState is AdbConnectionState.Connected && !deepDiagnostics.running,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        if (deepDiagnostics.running) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.diagnostics_run_deep_adb))
+                    }
+
+                    deepDiagnostics.error?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    deepDiagnostics.report?.let { rep ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text(
+                                text = rep.toShareableReport(),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             // System & Build Details Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
@@ -223,9 +327,7 @@ fun DiagnosticsScreen(
                         ) {
                             Text(
                                 text = snapshot.fingerprint,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(10.dp),
@@ -236,70 +338,60 @@ fun DiagnosticsScreen(
             }
         }
 
-        // Deep ADB Diagnostics Card
-        Card(
+        // Real Share + Copy + Save Log buttons
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top,
+            Button(
+                onClick = {
+                    val report = buildShareReport()
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "XiaomiTool China Diagnostics")
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(intent, context.getString(R.string.diagnostics_share_report)),
+                        )
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(vertical = 14.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.diagnostics_adb_section),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = stringResource(R.string.diagnostics_adb_pending),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.diagnostics_share_report), maxLines = 1)
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("XiaomiTool Diagnostics", buildShareReport()))
+                    copiedNotice = true
+                },
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp))
             }
         }
 
-        Button(
+        OutlinedButton(
             onClick = onExportLog,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            contentPadding = PaddingValues(vertical = 15.dp),
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(vertical = 13.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.FileDownload,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            Icon(Icons.Rounded.FileDownload, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.diagnostics_export_logs))
         }
 
-        if (lastExportPath != null) {
-            Surface(
-                color = StatusEmerald.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(14.dp),
-            ) {
+        if (copiedNotice) {
+            Surface(color = StatusEmerald.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -307,12 +399,22 @@ fun DiagnosticsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = StatusEmerald,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Icon(Icons.Rounded.CheckCircle, null, tint = StatusEmerald, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.diagnostics_copied), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        if (lastExportPath != null) {
+            Surface(color = StatusEmerald.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = StatusEmerald, modifier = Modifier.size(18.dp))
                     Text(
                         text = stringResource(R.string.diagnostics_export_success, lastExportPath),
                         style = MaterialTheme.typography.bodySmall,
@@ -321,10 +423,7 @@ fun DiagnosticsScreen(
             }
         }
         if (lastExportError != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(14.dp),
-            ) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(14.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -332,12 +431,7 @@ fun DiagnosticsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Icon(Icons.Rounded.WarningAmber, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                     Text(
                         text = stringResource(R.string.diagnostics_export_error, lastExportError),
                         style = MaterialTheme.typography.bodySmall,
@@ -362,9 +456,7 @@ private fun BentoMetricTile(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
@@ -378,12 +470,7 @@ private fun BentoMetricTile(
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -406,10 +493,7 @@ private fun BentoMetricTile(
 }
 
 @Composable
-private fun PackageProbeRow(
-    label: String,
-    probe: LocalPackageProbe,
-) {
+private fun PackageProbeRow(label: String, probe: LocalPackageProbe) {
     val badgeBg = when {
         probe.installed && probe.enabled -> StatusEmerald.copy(alpha = 0.14f)
         probe.installed -> StatusAmber.copy(alpha = 0.14f)
@@ -433,11 +517,7 @@ private fun PackageProbeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
                 text = probe.versionName ?: probe.packageName,
                 style = MaterialTheme.typography.bodySmall,
@@ -447,10 +527,7 @@ private fun PackageProbeRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-            color = badgeBg,
-            shape = RoundedCornerShape(50),
-        ) {
+        Surface(color = badgeBg, shape = RoundedCornerShape(50)) {
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
@@ -463,32 +540,14 @@ private fun PackageProbeRow(
 }
 
 @Composable
-private fun DetailLine(
-    icon: ImageVector,
-    label: String,
-    value: String,
-) {
+private fun DetailLine(icon: ImageVector, label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
 }

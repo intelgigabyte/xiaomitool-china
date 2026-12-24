@@ -57,5 +57,6 @@ class StringResourcesParityTest {
 
         verifyModuleParity(File(repoRoot, "app"))
         verifyModuleParity(File(repoRoot, "feature/setup"))
+        verifyModuleParity(File(repoRoot, "core/adb"))
     }
 }

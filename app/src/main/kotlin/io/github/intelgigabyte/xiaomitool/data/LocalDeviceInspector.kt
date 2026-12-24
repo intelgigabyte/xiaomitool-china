@@ -7,7 +7,11 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.DiagnosticsParser
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.RomVariant
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.SystemPropReader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +26,8 @@ data class LocalPackageProbe(
 data class LocalDeviceSnapshot(
     val manufacturer: String,
     val model: String,
+    val osVersionLabel: String,
+    val romVariant: RomVariant,
     val androidRelease: String,
     val apiLevel: Int,
     val securityPatch: String,
@@ -29,20 +35,62 @@ data class LocalDeviceSnapshot(
     val fingerprint: String,
     val isWifiConnected: Boolean,
     val isGpsEnabled: Boolean,
+    val locationProviders: List<String>,
+    val devOptionsEnabled: Boolean,
+    val usbDebuggingEnabled: Boolean,
+    val wirelessDebuggingEnabled: Boolean,
     val gmsProbe: LocalPackageProbe,
     val gsfProbe: LocalPackageProbe,
     val playStoreProbe: LocalPackageProbe,
     val androidAutoProbe: LocalPackageProbe,
-)
+) {
+    fun toPlainSummary(): String = buildString {
+        appendLine("=== XiaomiTool China Local Device Telemetry ===")
+        appendLine("Device           : $manufacturer $model")
+        appendLine("OS / ROM         : $osVersionLabel ($romVariant)")
+        appendLine("Android          : $androidRelease (API $apiLevel, patch $securityPatch)")
+        appendLine("ABI              : $primaryAbi")
+        appendLine("Fingerprint      : $fingerprint")
+        appendLine("Wi-Fi / GPS      : wifi=$isWifiConnected, gps=$isGpsEnabled, providers=$locationProviders")
+        appendLine("Dev / USB / WiFi : dev=$devOptionsEnabled, usbDebug=$usbDebuggingEnabled, wifiDebug=$wirelessDebuggingEnabled")
+        appendLine("GMS              : installed=${gmsProbe.installed}, enabled=${gmsProbe.enabled}, sys=${gmsProbe.isSystemApp}, v=${gmsProbe.versionName}")
+        appendLine("GSF              : installed=${gsfProbe.installed}, enabled=${gsfProbe.enabled}, sys=${gsfProbe.isSystemApp}, v=${gsfProbe.versionName}")
+        appendLine("Play Store       : installed=${playStoreProbe.installed}, enabled=${playStoreProbe.enabled}, v=${playStoreProbe.versionName}")
+        appendLine("Android Auto     : installed=${androidAutoProbe.installed}, enabled=${androidAutoProbe.enabled}, sys=${androidAutoProbe.isSystemApp}, v=${androidAutoProbe.versionName}")
+    }
+}
 
 @Singleton
 class LocalDeviceInspector @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     fun capture(): LocalDeviceSnapshot {
+        val osLabel = SystemPropReader.readXiaomiOsVersion()
+        val region = SystemPropReader.get("ro.miui.region")
+        val modDev = SystemPropReader.get("ro.product.mod_device")
+        val inc = SystemPropReader.get("ro.build.version.incremental", Build.VERSION.INCREMENTAL)
+        val romVariant = DiagnosticsParser.detectRomVariant(region, modDev, inc)
+
+        val devEnabled = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        val usbDebug = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        val wifiDebug = runCatching {
+            Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
+        }.getOrDefault(false)
+
+        val providers = runCatching {
+            val lm = context.getSystemService(LocationManager::class.java)
+            lm?.getProviders(true)?.sorted().orEmpty()
+        }.getOrDefault(emptyList())
+
         return LocalDeviceSnapshot(
             manufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
             model = Build.MODEL,
+            osVersionLabel = osLabel.ifBlank { "Android ${Build.VERSION.RELEASE}" },
+            romVariant = romVariant,
             androidRelease = Build.VERSION.RELEASE,
             apiLevel = Build.VERSION.SDK_INT,
             securityPatch = Build.VERSION.SECURITY_PATCH,
@@ -50,6 +98,10 @@ class LocalDeviceInspector @Inject constructor(
             fingerprint = Build.FINGERPRINT,
             isWifiConnected = checkWifiConnected(),
             isGpsEnabled = checkGpsEnabled(),
+            locationProviders = providers,
+            devOptionsEnabled = devEnabled,
+            usbDebuggingEnabled = usbDebug,
+            wirelessDebuggingEnabled = wifiDebug,
             gmsProbe = probePackage("com.google.android.gms"),
             gsfProbe = probePackage("com.google.android.gsf"),
             playStoreProbe = probePackage("com.android.vending"),
@@ -60,7 +112,8 @@ class LocalDeviceInspector @Inject constructor(
     private fun probePackage(packageName: String): LocalPackageProbe {
         return runCatching {
             val pm = context.packageManager
-            val flags = PackageManager.MATCH_DISABLED_COMPONENTS
+            // Include MATCH_UNINSTALLED_PACKAGES + MATCH_DISABLED_COMPONENTS to detect dormant CN ROM GMS stubs
+            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
             } else {

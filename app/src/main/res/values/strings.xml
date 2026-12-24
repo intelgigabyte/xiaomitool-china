@@ -33,8 +33,11 @@
     <string name="diagnostics_pkg_state_disabled">Disabled</string>
     <string name="diagnostics_pkg_state_missing">Not detected</string>
     <string name="diagnostics_adb_section">Deep ADB Shell Inspection</string>
-    <string name="diagnostics_adb_pending">Pair on-device Wireless ADB in Phases 2–3 to inspect hidden system GMS stubs, Xiaomi Security toggles, and SYSTEM_AUTOMOTIVE_PROJECTION role state.</string>
-    <string name="diagnostics_export_logs">Export Diagnostics Log</string>
+    <string name="diagnostics_adb_pending">Pair Wireless ADB on the Setup tab (Step 3), then tap below to inspect hidden GMS priv-apps, GmsCnConfigOverlay, and automotive role.</string>
+    <string name="diagnostics_run_deep_adb">Run Deep ADB Diagnostics</string>
+    <string name="diagnostics_share_report">Share Report</string>
+    <string name="diagnostics_copied">Diagnostics report copied to clipboard.</string>
+    <string name="diagnostics_export_logs">Save Diagnostics Log to File</string>
     <string name="diagnostics_export_success">Saved diagnostics log to %1$s</string>
     <string name="diagnostics_export_error">Failed to save diagnostics log: %1$s</string>
 

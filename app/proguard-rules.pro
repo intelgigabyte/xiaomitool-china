@@ -16,11 +16,19 @@
     <fields>;
 }
 
-# OkHttp / Okio
+# OkHttp / Okio / Conscrypt / libadb / BouncyCastle (CRITICAL for TLSv1.3 & SPAKE2 JNI)
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
 -dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn io.github.muntashirakon.**
+-keep class io.github.muntashirakon.** { *; }
+-keep class org.conscrypt.** { *; }
+-keep class org.bouncycastle.** { *; }
+-keepclassmembers class * {
+    native <methods>;
+}
 
 # Hilt / Dagger reflection safety
 -keep class dagger.hilt.** { *; }

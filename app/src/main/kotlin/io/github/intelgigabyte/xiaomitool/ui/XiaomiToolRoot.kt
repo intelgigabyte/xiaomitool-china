@@ -89,7 +89,9 @@ fun XiaomiToolRoot(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onRefreshDiagnostics: () -> Unit,
+    onRunDeepAdbDiagnostics: () -> Unit,
     onExportDiagnosticsLog: () -> Unit,
+    buildShareReport: () -> String,
 ) {
     if (!uiState.canEnterMainApp) {
         AuthGatePlaceholderScreen()
@@ -194,10 +196,14 @@ fun XiaomiToolRoot(
             composable(TopDestination.DIAGNOSTICS.route) {
                 DiagnosticsScreen(
                     snapshot = uiState.deviceSnapshot,
+                    adbState = uiState.adbState,
+                    deepDiagnostics = uiState.deepDiagnostics,
                     lastExportPath = uiState.lastLogExportPath,
                     lastExportError = uiState.lastLogExportError,
                     onRefresh = onRefreshDiagnostics,
+                    onRunDeepDiagnostics = onRunDeepAdbDiagnostics,
                     onExportLog = onExportDiagnosticsLog,
+                    buildShareReport = buildShareReport,
                 )
             }
             composable(TopDestination.SETTINGS.route) {

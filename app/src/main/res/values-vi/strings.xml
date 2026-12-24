@@ -33,8 +33,11 @@
     <string name="diagnostics_pkg_state_disabled">Đang tắt</string>
     <string name="diagnostics_pkg_state_missing">Chưa phát hiện</string>
     <string name="diagnostics_adb_section">Kiểm tra sâu qua ADB Shell</string>
-    <string name="diagnostics_adb_pending">Ghép nối ADB không dây ở Giai đoạn 2–3 để kiểm tra gói GMS hệ thống bị ẩn, tùy chọn bảo mật Xiaomi và trạng thái role SYSTEM_AUTOMOTIVE_PROJECTION.</string>
-    <string name="diagnostics_export_logs">Xuất nhật ký chẩn đoán</string>
+    <string name="diagnostics_adb_pending">Ghép nối ADB không dây ở tab Cài đặt (Bước 3), sau đó nhấn bên dưới để kiểm tra GMS priv-app bị ẩn, GmsCnConfigOverlay và role Android Auto.</string>
+    <string name="diagnostics_run_deep_adb">Chạy chẩn đoán sâu qua ADB</string>
+    <string name="diagnostics_share_report">Chia sẻ báo cáo</string>
+    <string name="diagnostics_copied">Đã sao chép báo cáo chẩn đoán vào bộ nhớ tạm.</string>
+    <string name="diagnostics_export_logs">Lưu nhật ký chẩn đoán ra tệp</string>
     <string name="diagnostics_export_success">Đã lưu nhật ký chẩn đoán tại %1$s</string>
     <string name="diagnostics_export_error">Không thể lưu nhật ký chẩn đoán: %1$s</string>
 
