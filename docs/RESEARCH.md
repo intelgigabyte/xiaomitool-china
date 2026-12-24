@@ -1,6 +1,6 @@
 # Technical Research & Feasibility Analysis (Phase 0)
 
-**Target devices:** Xiaomi / Redmi / POCO running **MIUI 14 / HyperOS 1–2 China ROM (CN)**, Android 13–15 (API 33–35), **bootloader locked, no root**, using only legitimate **ADB shell privileges (`uid=2000`)**.
+**Target devices:** Xiaomi / Redmi running **MIUI 14 / HyperOS 1–3 China ROM (CN)**, Android 11–17 (API 30–36+), **bootloader locked, no root**, using only legitimate **ADB shell privileges (`uid=2000`)**.
 
 > **Engineering honesty rule:** Every barrier below is separated into what **is possible via ADB shell**, what **is strictly impossible without root/system partition modification**, and the **minimum viable workaround or fallback** to test on real hardware.
 
@@ -54,10 +54,18 @@ We inspected the full repository tree, `customize.sh`, `uninstall.sh`, `README.m
 | 7 | Enable `XLauncherUnlocked` LSPosed module | Zygisk + LSPosed | **NO (Impossible without root)** | LSPatch can inject Xposed modules into a repackaged APK, **but changing AA's signature breaks head-unit/GMS signature checks** (see `sn-00-x/android-auto` cert requirements). Marked experimental only; `pm install -i com.android.vending` is the clean rootless path for 3rd-party apps. |
 | 8 | Grant runtime permissions, notification listener, restricted settings, battery whitelist | Settings UI / Magisk | **YES (Possible via ADB!)** | `pm grant`, `cmd notification allow_listener`, `appops set ... ACCESS_RESTRICTED_SETTINGS allow`, `dumpsys deviceidle whitelist +pkg`, `cmd appops set ... RUN_ANY_IN_BACKGROUND allow`. |
 
-### Additional Key Findings from `sn-00-x/android-auto` (GrapheneOS User-App Patches)
-`sn-00-x/android-auto` proves **why** running Android Auto as a non-privileged user app on stock Android 14+ normally fails:
-- Even on GrapheneOS, making AA work as a user app required **custom AOSP framework patches** in `frameworks/base` and `packages/modules/Permission` to allow a user-installed `com.google.android.projection.gearhead` (verified by its Google signing cert `9ca91f9e704d630ef67a23f52bf1577a92b9ca5d`) to hold automotive projection privileges without being in `/system/priv-app`.
-- **Implication for XiaomiTool China:** We must verify empirically on a real Xiaomi CN ROM (MIUI 14 / HyperOS 1–2) which exact privilege checks fire during USB AOA / DHU / head-unit connection when **Strategy A (real native privileged GMS)** is enabled alongside user-installed Android Auto.
+### Additional Key Findings from `sn-00-x/android-auto` (Exact AOSP Proof for Error 22)
+Inspection of the actual AOSP patches in `sn-00-x/grapheneos-platform_frameworks_base` (commit `5a6e0f90`) and `sn-00-x/grapheneos-platform_packages_modules_Permission` (commit `7eb8ea62`) proves **precisely why** Error 22 happens on locked Xiaomi/Redmi China ROMs:
+1. `PermissionController/res/xml/roles.xml` defines `android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION` with **`systemOnly="true"`**.
+2. `frameworks/base/core/res/res/values/config.xml` must declare:
+   - `config_systemAutomotiveProjection` = `com.google.android.projection.gearhead:fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf`
+   - `config_companionDevicePackages` + `config_companionDeviceCerts` matching Google's official `CN=gearhead` cert (`FDB00C43DBDE8B51CB312AA81D3B5FA17713ADB94B28F598D77F8EB89DACEEDF`).
+3. `PermissionManagerServiceImpl.java` inside `system_server` (uid 1000) enforces these 11 `signature|privileged` permissions:
+   `INTERNAL_SYSTEM_WINDOW`, `MANAGE_COMPANION_DEVICES`, `MANAGE_USB`, `MODIFY_AUDIO_ROUTING`, `READ_PRIVILEGED_PHONE_STATE`, `REQUEST_COMPANION_SELF_MANAGED`, `BLUETOOTH_PRIVILEGED`, `LOCAL_MAC_ADDRESS`, `CONTROL_INCALL_EXPERIENCE`, `COMPANION_APPROVE_WIFI_CONNECTIONS`, `START_ACTIVITIES_FROM_BACKGROUND`.
+4. **Why patching/re-signing `gearhead.apk` (smali / LSPatch) cannot fix Error 22 without root:**
+   - Re-signing replaces Google's certificate (`FDB00C43...`), breaking signature checks with native GMS and car head units.
+   - Even if internal APK UI flags (`FLAG_SYSTEM`) are spoofed inside the app process, **`system_server` still enforces `systemOnly="true"` and all 11 `signature|privileged` permissions outside the APK**.
+   - On Android 11–17, ADB (`uid=2000`) has zero write access to read-only `dm-verity` partitions (`/system`, `/product`, `/product/overlay/GmsCnConfigOverlay.apk`).
 
 ---
 

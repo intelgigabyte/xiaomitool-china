@@ -26,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Implemented `DeepAdbDiagnosticsEngine` (`pm list packages -s -u`, `dumpsys package`, `GmsCnConfigOverlay` check, `SYSTEM_AUTOMOTIVE_PROJECTION` role probe, honest CN ROM Error 22 feasibility verdict, and Android Share Sheet / clipboard export).
   - Implemented `ApkSessionInstaller` (local APK / `.apkm` / `.apks` / `.xapk` picker + OkHttp URL download, SHA-256 & Google signing cert verification, binary-clean ADB `exec:` upload, and `pm install-create -i com.android.vending` / `install-write` / `install-commit`).
   - Implemented `XiaomiSetupEngine` for Strategy A native GMS enabling, full Android Auto permissions matrix + HyperOS autostart/Doze/Restricted Settings unlock, AA launcher, and reversible rollback.
+- **Pro Control Center Overhaul (Android 16/17, Verification Matrix & Branding):**
+  - Updated `applicationId` to `com.manhdung.xiaomitool`, upgraded all modules to `compileSdk = 36` / `targetSdk = 36` (AGP `8.10.1`, full Android 11–17 compatibility), and added `Made by Manh Dung` attribution + `LICENSE` copyright.
+  - Added real post-execution OS verification parsers (`parseGrantedPermissions`, `parseAppOpAllowed`, `parseDualAppsConflict`) and expanded `DeepAdbDiagnosticsEngine` to verify runtime grants, `ACCESS_RESTRICTED_SETTINGS`, `RUN_ANY_IN_BACKGROUND`, Doze whitelist, Notification Listener, MIUI Autostart (`10008`), Dual Apps conflicts, and Xiaomi CarWith (`com.miui.carlink`).
+  - Replaced the step-by-step wizard and "Start Over" button with a 1-tap Control Center dashboard featuring live OS verification status rows, Play Store AA link, Xiaomi CarWith fallback, collapsible advanced local APK installer, and live ADB console.
+  - Removed POCO references (China ROM targets Xiaomi & Redmi only), added official `CN=gearhead` cert (`FDB00C43...`) to `ApkSessionInstaller`, updated `docs/RESEARCH.md` with exact AOSP Error 22 evidence, and rewrote `README.md` concisely.
 - **Phase 0 — Research & Feasibility Documentation:**
   - `docs/RESEARCH.md` analyzing `sn-00-x/aa4mg`, `Choultion-Rudas/AARoleFix`, `microG`, `Shizuku`, `libadb-android`, and Strategies A/B/C.
   - `docs/PERMISSIONS_MATRIX.md` categorizing all Android Auto permissions by protection level and ADB grantability.
