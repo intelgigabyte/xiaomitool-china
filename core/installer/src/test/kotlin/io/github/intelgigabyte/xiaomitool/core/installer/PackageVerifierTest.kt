@@ -21,4 +21,10 @@ class PackageVerifierTest {
         assertTrue(PackageVerifier.matchesDigest(hex, colon))
         assertFalse(PackageVerifier.matchesDigest("short", colon))
     }
+
+    @Test
+    fun parsesPmInstallCreateSessionId() {
+        assertEquals("987654321", ApkSessionInstaller.parseSessionId("Success: created install session [987654321]"))
+        assertEquals(null, ApkSessionInstaller.parseSessionId("Failure [INSTALL_FAILED_USER_RESTRICTED]"))
+    }
 }
