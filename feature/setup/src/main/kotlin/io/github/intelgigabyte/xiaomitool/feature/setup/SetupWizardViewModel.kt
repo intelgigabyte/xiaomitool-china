@@ -450,7 +450,7 @@ class SetupWizardViewModel @Inject constructor(
 
     fun runDeepAndroidAutoInjection() {
         val carMac = _uiState.value.selectedCarBluetoothMac.takeIf { it.isNotBlank() }
-        runTask("Deploying AA Role Overlay, Dependency Stubs, Play Origin, Permissions & Car CDM…") {
+        runTask("Enabling FirstActivityImpl USB AOA, Phenotype CDM Bypass, HyperOS BAL 10021 & Perms…") {
             setupEngine.injectDeepAndroidAutoProjection(
                 carBluetoothMac = carMac,
                 installMissingDependencyStubs = true,
@@ -458,10 +458,11 @@ class SetupWizardViewModel @Inject constructor(
             )
                 .onSuccess { outcome ->
                     val ver = outcome.verificationReport
-                    val roleNote = if (ver.isAutomotiveRoleHeld) "Role=GRANTED" else "Overlay+CDM applied"
+                    val usbNote = if (ver.aaUsbAccessoryHandlerActive) "USB AOA=ACTIVE" else "USB AOA=CHECK"
+                    val roleNote = if (ver.isAutomotiveRoleHeld) "Role=GRANTED" else "Phenotype CDM Bypass=ON"
                     applyOutcomeFeedback(
                         outcome = outcome,
-                        customSuccess = "Android Auto configured: ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} perms · Origin=${ver.androidAutoStatus.installerPackageName ?: "ok"} · $roleNote.",
+                        customSuccess = "Android Auto ready: $usbNote · ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} perms · $roleNote.",
                     )
                 }
                 .onFailure { err ->
@@ -509,13 +510,14 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun runResetUsbCarHandshake() {
-        runTask("Resetting Android Auto USB / Companion handshake…") {
+        runTask("Enabling FirstActivityImpl USB handler & preparing Android Auto foreground session…") {
             setupEngine.resetUsbAndCarHandshakeState()
                 .onSuccess { report ->
+                    deepDiagnostics.runFullDiagnostics()
                     _uiState.update {
                         it.copy(
                             lastActionReport = report,
-                            feedbackMessage = "Reset Android Auto session & CompanionDevice cache. Re-plug USB cable to car.",
+                            feedbackMessage = "USB AOA (FirstActivityImpl) enabled & Android Auto opened in foreground. Plug USB or start Head Unit Server (5277) now.",
                         )
                     }
                 }

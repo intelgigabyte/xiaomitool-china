@@ -63,14 +63,15 @@
 
     <string name="cc_step4_aa_title">Deep Android Auto System Injection</string>
     <string name="cc_step4_install_first_desc">Android Auto is not installed yet. Unlock Core Play in Step 2, install Android Auto from Google Play (or use the APK/APKM installer below), then return here for deep system injection.</string>
-    <string name="cc_step4_deep_desc">Deploys our embedded Automotive RRO Overlay &amp; TTS/Search dependency stubs, re-binds Play Store origin (pm install -r -d -i com.android.vending), executes Role Qualification Bypass + CompanionDevice car Bluetooth binding, and grants all 15+3 permissions.</string>
+    <string name="cc_step4_deep_desc">Enables manifest-disabled USB AOA &amp; Duplex entry components (FirstActivityImpl, CarUsbReceiver), injects GMS Phenotype CDM Role Bypass (CompanionDeviceManager__integration_enabled=false) so Android 13–17 does not crash without system role, unlocks HyperOS background pop-up op 10021, binds Play Store origin, and grants all 15+3 permissions.</string>
+    <string name="cc_step4_headunit_guide">Testing on Open Headunit / Headunit Reloaded without a car: On non-root Android 13+, do NOT use single-phone Self-Mode unless 5277=ON. Instead: (1) Open AA Settings -> tap Version 10x -> menu ⋮ -> Start head unit server (5277=ON), then (2) connect via Wi-Fi Hotspot or USB OTG from your 2nd phone.</string>
     <string name="cc_step4_car_apps_hint">Detected %1$d sideloaded car media/nav app(s) (%2$s) without Play Store origin — unlock them so Android Auto displays them on your car screen.</string>
     <string name="cc_btn_unlock_car_apps">Unlock Car Apps (Play Store Origin)</string>
     <string name="cc_car_bt_pick_label">Car Bluetooth for CompanionDevice Projection:</string>
     <string name="cc_step4_dual_apps_warn">Dual Apps (User 999) has a cloned Google Maps/Android Auto instance that hijacks USB AOA car handshakes.</string>
     <string name="cc_btn_clean_dual_apps">Clean User 999 Dual-Apps Conflict</string>
-    <string name="cc_step4_btn_inject_aa">Inject Permissions, Role Bypass &amp; Car CDM</string>
-    <string name="cc_btn_reset_usb">Reset USB / Car Handshake</string>
+    <string name="cc_step4_btn_inject_aa">Inject USB AOA, Phenotype CDM Bypass &amp; Perms</string>
+    <string name="cc_btn_reset_usb">Wake USB AOA / Foreground AA</string>
     <string name="cc_badge_aa_not_installed">NOT INSTALLED</string>
 
     <string name="cc_btn_reverify">Re-Verify OS</string>

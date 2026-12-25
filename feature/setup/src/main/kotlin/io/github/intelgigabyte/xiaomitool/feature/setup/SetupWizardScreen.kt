@@ -1058,19 +1058,29 @@ private fun Step4DeepAndroidAutoCard(
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             )
                             Text(
-                                text = "Overlay=${if (report.aaRoleOverlayInstalled) "INSTALLED" else "BUNDLED"} · TTS=${yn(report.speechServicesInstalled)} · Search=${yn(report.googleSearchInstalled)} · Millet=${yn(report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG))}",
+                                text = "USB AOA (FirstActivity): ${if (report.aaUsbAccessoryHandlerActive) "ACTIVE" else "DISABLED"} · BG10021=${yn(report.aaMiuiBackgroundStartAllowed)} · 5277=${if (report.aaHeadUnitServerListening) "ON" else "OFF"}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = if (report.aaUsbAccessoryHandlerActive) Emerald else Coral,
+                            )
+                            Text(
+                                text = "TTS=${yn(report.speechServicesInstalled)} · Search=${yn(report.googleSearchInstalled)} · BG=${yn(report.aaBackgroundAllowed)} · Doze=${yn(report.aaDozeWhitelisted)} · Millet=${yn(report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG))}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             )
                             Text(
-                                text = "Restricted=${yn(report.aaRestrictedSettingsAllowed)} · BG=${yn(report.aaBackgroundAllowed)} · Doze=${yn(report.aaDozeWhitelisted)} · Notif=${yn(report.aaNotificationListenerAllowed)}",
+                                text = "Projection Mode: ${if (report.isAutomotiveRoleHeld) "SYSTEM ROLE GRANTED" else "PHENOTYPE CDM BYPASS"}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            )
-                            Text(
-                                text = "Projection Role: ${if (report.isAutomotiveRoleHeld) "GRANTED" else report.automotiveRoleHoldersRaw.ifBlank { "not assigned" }}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = if (report.isAutomotiveRoleHeld) Emerald else Amber,
+                                color = if (report.isAutomotiveRoleHeld || report.aaUsbAccessoryHandlerActive) Emerald else Amber,
                             )
                         }
+                    }
+
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.cc_step4_headunit_guide),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(11.dp),
+                        )
                     }
 
                     if (report.sideloadedCarAppsToRebind.isNotEmpty()) {

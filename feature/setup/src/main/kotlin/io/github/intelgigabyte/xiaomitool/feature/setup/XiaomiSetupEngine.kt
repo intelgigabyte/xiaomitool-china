@@ -164,35 +164,7 @@ class XiaomiSetupEngine @Inject constructor(
 
         val preResults = mutableListOf<CommandItemResult>()
 
-        // A. Install & activate bundled clean-room AARoleFix / aa4mg Automotive RRO Overlay
-        if (microgInstaller.isAutomotiveOverlayBundled()) {
-            onProgressStatus("Installing bundled Automotive Role Overlay (AARoleFix non-root RRO)…")
-            val ovRes = microgInstaller.installBundledHelperApk(
-                assetPath = MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY,
-                onStatus = onProgressStatus,
-            )
-            ovRes.onSuccess { out ->
-                preResults.add(
-                    CommandItemResult(
-                        label = "Install Bundled AA Role Overlay (${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG})",
-                        command = "install bundled ${MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY}",
-                        status = if (out.requiresInstallViaUsbToggle) CommandItemStatus.SYSTEM_RESTRICTED else CommandItemStatus.SUCCESS,
-                        detail = if (out.requiresInstallViaUsbToggle) "Needs Install via USB toggle" else "Installed",
-                    ),
-                )
-            }.onFailure { err ->
-                preResults.add(
-                    CommandItemResult(
-                        label = "Install Bundled AA Role Overlay",
-                        command = "install bundled ${MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY}",
-                        status = CommandItemStatus.SYSTEM_RESTRICTED,
-                        detail = err.message ?: "Skipped",
-                    ),
-                )
-            }
-        }
-
-        // B. Check & install aa4mg dependency stubs ONLY if real Google TTS / Google App are missing
+        // A. Check & install aa4mg dependency stubs ONLY if real Google TTS / Google App are missing
         if (installMissingDependencyStubs) {
             val ttsExists = adbSession.runShell("pm path $GOOGLE_TTS_PKG").getOrNull()?.stdout.orEmpty().contains("package:")
             if (!ttsExists) {
@@ -227,8 +199,7 @@ class XiaomiSetupEngine @Inject constructor(
             }
         }
 
-        // C. Re-bind Android Auto & Google Maps to installer=com.android.vending via in-place session install
-        // (Avoids SecurityException thrown by `pm set-installer` on Screenshots 2 & 3!)
+        // B. Re-bind Android Auto & Google Maps to installer=com.android.vending via in-place session install
         onProgressStatus("Verifying Google Play installer origin for Android Auto & Maps…")
         preResults.add(rebindPackageToPlayStoreOrigin(ANDROID_AUTO_PKG, "Bind Android Auto installer=com.android.vending"))
         val mapsInstalled = adbSession.runShell("pm path $GOOGLE_MAPS_PKG").getOrNull()?.stdout.orEmpty().contains("package:")
@@ -236,16 +207,27 @@ class XiaomiSetupEngine @Inject constructor(
             preResults.add(rebindPackageToPlayStoreOrigin(GOOGLE_MAPS_PKG, "Bind Google Maps installer=com.android.vending"))
         }
 
-        onProgressStatus("Applying permissions, HyperOS Millet rules, Role Bypass & Car CDM…")
+        // C. Enable manifest-disabled USB AOA & Duplex entry components (`FirstActivityImpl`, `CarUsbReceiver*`, etc.)
+        // Fixes "No installed apps work with this USB accessory" AND `:5277 -> START_DUPLEX` handoff!
+        onProgressStatus("Enabling Android Auto USB AOA & Duplex components (FirstActivityImpl)…")
+        preResults.add(enableCriticalAndroidAutoComponents())
+
+        onProgressStatus("Applying permissions, HyperOS Millet/BAL 10021 rules & Car CDM…")
         val steps = mutableListOf<CommandStepSpec>()
         steps.addAll(buildHyperOsFcmAndCorePlaySteps())
         steps.addAll(buildDeepAndroidAutoSteps(carBluetoothMac))
 
         val batch = runBatch(steps)
+
+        // D. Probe Role Qualification Bypass -> if Mainline blocks `systemOnly="true"`, inject GMS Phenotype
+        // `CompanionDeviceManager__integration_enabled=false` + `aa4mg` car overrides via FlagOverrideReceiver!
+        onProgressStatus("Configuring Projection Role & GMS Phenotype CDM/USB Overrides…")
+        val postResults = configureProjectionRoleAndPhenotypeOverrides()
+
         ensureBackgroundMilletWatchdog()
 
         val combinedReport = BatchActionReport(
-            results = preResults + batch.results,
+            results = preResults + batch.results + postResults,
             requiresSecuritySettings = batch.requiresSecuritySettings,
         )
         val verificationReport = deepDiagnostics.runFullDiagnostics().getOrThrow()
@@ -350,20 +332,184 @@ class XiaomiSetupEngine @Inject constructor(
 
     suspend fun resetUsbAndCarHandshakeState(): Result<BatchActionReport> = runCatching {
         check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
+        val usbFix = enableCriticalAndroidAutoComponents()
         val steps = listOf(
             CommandStepSpec("Force-stop stuck Android Auto session", "am force-stop $ANDROID_AUTO_PKG"),
+            CommandStepSpec(
+                "Allow HyperOS Background Launch (op 10021)",
+                "cmd appops set $ANDROID_AUTO_PKG 10021 allow",
+                optionalOrSystemLocked = true,
+            ),
             CommandStepSpec(
                 "Refresh CompanionDevice associations",
                 "cmd companiondevice refresh-cache",
                 optionalOrSystemLocked = true,
             ),
             CommandStepSpec(
-                "Re-trigger FCM socket heartbeat",
-                "am broadcast -a com.google.android.intent.action.GCM_RECONNECT",
+                "Foreground Android Auto Settings (BAL exemption)",
+                "am start -a com.google.android.projection.gearhead.SETTINGS -p $ANDROID_AUTO_PKG",
                 optionalOrSystemLocked = true,
             ),
         )
-        runBatch(steps)
+        val batch = runBatch(steps)
+        BatchActionReport(
+            results = listOf(usbFix) + batch.results,
+            requiresSecuritySettings = batch.requiresSecuritySettings,
+        )
+    }
+
+    /**
+     * Enables Android Auto's manifest-disabled USB Open Accessory & Duplex entry components
+     * (`FirstActivityImpl`, `CarUsbReceiver`, `CarUsbReceiverTPlus`, `VnLaunchPadActivity`, etc.)
+     * which GMS `ComponentInitReceiver` leaves `enabled=false` on Xiaomi China ROMs (`cn.google.services`),
+     * causing Android's "No installed apps work with this USB accessory" dialog and `:5277` drops.
+     */
+    private suspend fun enableCriticalAndroidAutoComponents(): CommandItemResult {
+        val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
+        val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
+
+        val candidates = LinkedHashSet<String>()
+        candidates.addAll(KNOWN_CRITICAL_AA_COMPONENTS)
+        DiagnosticsParser.discoverProjectionComponentsToEnable(aaDump, ANDROID_AUTO_PKG)
+            .filterNot { it.contains("Bugreport", ignoreCase = true) }
+            .forEach { candidates.add(it) }
+        DiagnosticsParser.discoverProjectionComponentsToEnable(gmsDump, "com.google.android.gms")
+            .filter { it.contains("FirstActivity", ignoreCase = true) || it.contains("FlagOverrideReceiver", ignoreCase = true) }
+            .forEach { candidates.add(it) }
+
+        var enabledCount = 0
+        for (comp in candidates) {
+            val res = adbSession.runShell("pm enable --user 0 '$comp'").getOrNull()
+            if (res != null && res.isSuccess && !res.stdout.contains("Unknown component", ignoreCase = true)) {
+                enabledCount++
+            }
+        }
+
+        val queryOut = adbSession.runShell(
+            "cmd package query-activities --brief -a android.hardware.usb.action.USB_ACCESSORY_ATTACHED",
+        ).getOrNull()?.stdout.orEmpty()
+        val usbActive = DiagnosticsParser.parseUsbAccessoryHandlerActive(queryOut)
+
+        return CommandItemResult(
+            label = "Enable Android Auto USB AOA & Duplex Entry (FirstActivityImpl)",
+            command = "pm enable --user 0 $ANDROID_AUTO_PKG/...FirstActivityImpl (+$enabledCount components)",
+            status = if (usbActive) CommandItemStatus.SUCCESS else CommandItemStatus.SYSTEM_RESTRICTED,
+            detail = if (usbActive) {
+                "USB_ACCESSORY_ATTACHED active ($enabledCount components enabled)"
+            } else {
+                queryOut.ifBlank { "FirstActivityImpl not resolved" }.take(180)
+            },
+        )
+    }
+
+    /**
+     * Attempts AOSP `uid=2000` Role Qualification Bypass for `SYSTEM_AUTOMOTIVE_PROJECTION`, and
+     * injects GMS Phenotype overrides via `com.google.android.gms.phenotype.FLAG_OVERRIDE`:
+     * - When Mainline `PermissionController` blocks `SYSTEM_AUTOMOTIVE_PROJECTION` (`systemOnly="true"`),
+     *   sets `CompanionDeviceManager__integration_enabled=false` so `gearhead`'s `:car` process skips
+     *   the Android 13–17 CDM `SYSTEM_AUTOMOTIVE_PROJECTION` registration crash (`IllegalStateException:
+     *   Failed to register vehicle with CDM`), plus sets `AudioPolicy__use_single_channel_capture=true`,
+     *   `UsbBabysitterFeature__handle_accessory_model_android=true`, and `aa4mg` app-validation bypasses!
+     */
+    private suspend fun configureProjectionRoleAndPhenotypeOverrides(): List<CommandItemResult> {
+        val out = mutableListOf<CommandItemResult>()
+
+        adbSession.runShell("cmd role set-bypassing-role-qualification true")
+        adbSession.runShell(
+            "cmd role add-role-holder --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION $ANDROID_AUTO_PKG",
+        )
+        val holdersRaw = adbSession.runShell(
+            "cmd role get-role-holders --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION",
+        ).getOrNull()?.stdout?.trim().orEmpty()
+        val roleHeld = holdersRaw.contains(ANDROID_AUTO_PKG)
+
+        // Enable GMS FlagOverrideReceiver on stock GMS & Xiaomi microG
+        val gmsTargets = mutableListOf("com.google.android.gms")
+        val microgPath = adbSession.runShell("pm path ${MicrogReleaseInstaller.XIAOMI_MICROG_PKG}").getOrNull()?.stdout.orEmpty()
+        if (microgPath.contains("package:")) {
+            gmsTargets.add(MicrogReleaseInstaller.XIAOMI_MICROG_PKG)
+        }
+        gmsTargets.forEach { gmsPkg ->
+            adbSession.runShell("pm enable --user 0 '$gmsPkg/com.google.android.gms.phenotype.service.FlagOverrideReceiver'")
+        }
+
+        // Discover signed-in Google account emails so Phenotype overrides apply to all user scopes ("*", "", and account)
+        val accountsOut = adbSession.runShell("dumpsys account").getOrNull()?.stdout.orEmpty()
+        val googleUsers = LinkedHashSet<String>().apply {
+            add("*")
+            add("")
+            Regex("""Account\s*\{\s*name=([^,\s}]+)\s*,\s*type=com\.google\s*}""")
+                .findAll(accountsOut)
+                .forEach { add(it.groupValues[1].trim()) }
+        }
+
+        val cdmFlagVal = if (roleHeld) "true" else "false"
+        val gearheadConfigPkgs = listOf(
+            ANDROID_AUTO_PKG,
+            "$ANDROID_AUTO_PKG#$ANDROID_AUTO_PKG",
+        )
+
+        var broadcastOk = false
+        for (gmsPkg in gmsTargets) {
+            for (userScope in googleUsers) {
+                for (cfgPkg in gearheadConfigPkgs) {
+                    val ghCmd = "am broadcast -a com.google.android.gms.phenotype.FLAG_OVERRIDE " +
+                        "-n $gmsPkg/com.google.android.gms.phenotype.service.FlagOverrideReceiver " +
+                        "--es package '$cfgPkg' --es user '$userScope' --ez commit true " +
+                        "--esa flags CompanionDeviceManager__integration_enabled,GearheadCarService__use_gearhead_for_projection,AppValidation__should_bypass_validation,AppValidation__play_install_api,UnknownSources__allow_full_screen_apps,AudioPolicy__use_single_channel_capture " +
+                        "--esa values $cdmFlagVal,true,true,false,true,true " +
+                        "--esa types boolean,boolean,boolean,boolean,boolean,boolean"
+                    val res = adbSession.runShell(ghCmd).getOrNull()
+                    if (res != null && res.isSuccess && res.stdout.contains("Broadcast completed", ignoreCase = true)) {
+                        broadcastOk = true
+                    }
+
+                    val emptyBlocklistCmd = "am broadcast -a com.google.android.gms.phenotype.FLAG_OVERRIDE " +
+                        "-n $gmsPkg/com.google.android.gms.phenotype.service.FlagOverrideReceiver " +
+                        "--es package '$cfgPkg' --es user '$userScope' --ez commit true " +
+                        "--esa flags AppValidation__blocked_packages_by_installer " +
+                        "--esa values '' " +
+                        "--esa types string"
+                    adbSession.runShell(emptyBlocklistCmd)
+                }
+
+                val carCmd = "am broadcast -a com.google.android.gms.phenotype.FLAG_OVERRIDE " +
+                    "-n $gmsPkg/com.google.android.gms.phenotype.service.FlagOverrideReceiver " +
+                    "--es package 'com.google.android.gms.car' --es user '$userScope' --ez commit true " +
+                    "--esa flags should_bypass_validation,FrameworkCarProjectionValidatorFlags__use_package_manager_api_for_installed_by_play_check,CarConnectionHandoffFeature__bypass_first_activity,CarConnectionHandoffFeature__start_setup_from_first_activity_and_receiver,UsbBabysitterFeature__handle_accessory_model_android,UsbBabysitterFeature__force_launch_first_activity " +
+                    "--esa values true,false,false,true,true,true " +
+                    "--esa types boolean,boolean,boolean,boolean,boolean,boolean"
+                adbSession.runShell(carCmd)
+            }
+        }
+
+        // Notify gearhead's PhenotypeUpdateBackgroundBroadcastReceiver and recycle :car if 5277 isn't currently active
+        adbSession.runShell(
+            "am broadcast -a com.google.android.gms.phenotype.UPDATE -p $ANDROID_AUTO_PKG " +
+                "--es com.google.android.gms.phenotype.PACKAGE_NAME $ANDROID_AUTO_PKG",
+        )
+        val tcpOut = adbSession.runShell("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").getOrNull()?.stdout.orEmpty()
+        if (!DiagnosticsParser.parseHeadUnitServerListening(tcpOut)) {
+            adbSession.runShell("am force-stop $ANDROID_AUTO_PKG")
+        }
+
+        out.add(
+            CommandItemResult(
+                label = if (roleHeld) {
+                    "Grant SYSTEM_AUTOMOTIVE_PROJECTION Role"
+                } else {
+                    "Inject Non-Root GMS Phenotype CDM & USB Projection Bypass"
+                },
+                command = "FLAG_OVERRIDE CompanionDeviceManager__integration_enabled=$cdmFlagVal + aa4mg car flags",
+                status = if (roleHeld || broadcastOk) CommandItemStatus.SUCCESS else CommandItemStatus.SYSTEM_RESTRICTED,
+                detail = if (roleHeld) {
+                    "SYSTEM_AUTOMOTIVE_PROJECTION role granted directly"
+                } else {
+                    "Mainline systemOnly=true -> Applied Phenotype CDM Role Bypass & Single-Channel Audio"
+                },
+            ),
+        )
+        return out
     }
 
     private suspend fun buildHyperOsFcmAndCorePlaySteps(): List<CommandStepSpec> {
@@ -478,8 +624,29 @@ class XiaomiSetupEngine @Inject constructor(
                 optionalOrSystemLocked = true,
             ),
         )
+        steps.add(
+            CommandStepSpec(
+                label = "AA ACTIVATE_VPN",
+                command = "appops set $ANDROID_AUTO_PKG ACTIVATE_VPN allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
+        steps.add(
+            CommandStepSpec(
+                label = "AA TURN_SCREEN_ON",
+                command = "appops set $ANDROID_AUTO_PKG TURN_SCREEN_ON allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
+        steps.add(
+            CommandStepSpec(
+                label = "AA START_FOREGROUND",
+                command = "appops set $ANDROID_AUTO_PKG START_FOREGROUND allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
 
-        // 4. Battery whitelist, network policy, DND & MIUI Autostart
+        // 4. Battery whitelist, network policy, DND & HyperOS MIUI Autostart / Lockscreen / Background Start (10008, 10020, 10021)
         steps.add(CommandStepSpec("AA Doze whitelist", "dumpsys deviceidle whitelist +$ANDROID_AUTO_PKG"))
         val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
         DiagnosticsParser.parsePackageUid(aaDump)?.let { aaUid ->
@@ -505,6 +672,37 @@ class XiaomiSetupEngine @Inject constructor(
                 optionalOrSystemLocked = true,
             ),
         )
+        steps.add(
+            CommandStepSpec(
+                label = "AA HyperOS Show on Lockscreen (op 10020)",
+                command = "cmd appops set $ANDROID_AUTO_PKG 10020 allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
+        steps.add(
+            CommandStepSpec(
+                label = "AA HyperOS Background Start Activity (op 10021)",
+                command = "cmd appops set $ANDROID_AUTO_PKG 10021 allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
+        steps.add(
+            CommandStepSpec(
+                label = "GMS HyperOS Background Start Activity (op 10021)",
+                command = "cmd appops set com.google.android.gms 10021 allow",
+                optionalOrSystemLocked = true,
+            ),
+        )
+
+        // Also unlock background start & Doze for Open Headunit / Headunit Reloaded if installed on this phone
+        for (huPkg in KNOWN_HEADUNIT_RECEIVER_PACKAGES) {
+            val huPath = adbSession.runShell("pm path $huPkg").getOrNull()?.stdout.orEmpty()
+            if (huPath.contains("package:")) {
+                steps.add(CommandStepSpec("HeadUnit ($huPkg) Doze whitelist", "dumpsys deviceidle whitelist +$huPkg", optionalOrSystemLocked = true))
+                steps.add(CommandStepSpec("HeadUnit ($huPkg) Background Start (op 10021)", "cmd appops set $huPkg 10021 allow", optionalOrSystemLocked = true))
+                steps.add(CommandStepSpec("HeadUnit ($huPkg) SYSTEM_ALERT_WINDOW", "appops set $huPkg SYSTEM_ALERT_WINDOW allow", optionalOrSystemLocked = true))
+            }
+        }
 
         // 5. Dynamic NotificationListener component grant (runtime equivalent of AARoleFix config_defaultListenerAccessPackages)
         val listenerComp = discoverNotificationListener(aaDump, ANDROID_AUTO_PKG)
@@ -512,23 +710,18 @@ class XiaomiSetupEngine @Inject constructor(
             steps.add(CommandStepSpec("AA Notification Listener", "cmd notification allow_listener $listenerComp"))
         }
 
-        // 6. Enable our bundled Automotive Role Overlay & disable mutable China GMS restriction overlays
-        steps.add(
-            CommandStepSpec(
-                label = "Enable XiaomiTool Automotive RRO Overlay",
-                command = "cmd overlay enable --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG}",
-                optionalOrSystemLocked = true,
-            ),
-        )
-        steps.add(
-            CommandStepSpec(
-                label = "Set Automotive RRO Overlay Highest Priority",
-                command = "cmd overlay set-priority --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG} highest",
-                optionalOrSystemLocked = true,
-            ),
-        )
-
+        // 6. Only enable custom RRO if pre-installed in /product/overlay, and disable any mutable China GMS overlays
+        // (Avoids Screenshot 2 `OverlayManagerService` commit failed / Unable to retrieve overlay information!)
         val overlayOut = adbSession.runShell("cmd overlay list").getOrNull()?.stdout.orEmpty()
+        if (overlayOut.contains(DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG)) {
+            steps.add(
+                CommandStepSpec(
+                    label = "Enable Pre-mounted Automotive RRO Overlay",
+                    command = "cmd overlay enable --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG}",
+                    optionalOrSystemLocked = true,
+                ),
+            )
+        }
         val cnOverlays = DiagnosticsParser.parseCnOverlays(overlayOut)
         cnOverlays.mutableOverlays.forEach { overlayPkg ->
             steps.add(
@@ -540,23 +733,7 @@ class XiaomiSetupEngine @Inject constructor(
             )
         }
 
-        // 7. Shell Role Qualification Bypass (`BYPASS_ROLE_QUALIFICATION` + `MANAGE_ROLE_HOLDERS`)
-        steps.add(
-            CommandStepSpec(
-                label = "Enable Role Qualification Bypass (uid=2000)",
-                command = "cmd role set-bypassing-role-qualification true",
-                optionalOrSystemLocked = true,
-            ),
-        )
-        steps.add(
-            CommandStepSpec(
-                label = "Grant SYSTEM_AUTOMOTIVE_PROJECTION Role",
-                command = "cmd role add-role-holder --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION $ANDROID_AUTO_PKG",
-                optionalOrSystemLocked = true,
-            ),
-        )
-
-        // 8. CompanionDeviceManager Automotive Projection Association
+        // 7. CompanionDeviceManager Automotive Projection Association (when paired Car Bluetooth MAC is selected)
         val cleanMac = carBluetoothMac?.trim()?.uppercase().orEmpty()
         if (MAC_ADDRESS_REGEX.matches(cleanMac)) {
             steps.add(
@@ -746,6 +923,25 @@ class XiaomiSetupEngine @Inject constructor(
             GOOGLE_MAPS_PKG,
             MicrogReleaseInstaller.XIAOMI_MICROG_PKG,
             MICROG_USER_PKG,
+        )
+
+        val KNOWN_CRITICAL_AA_COMPONENTS = listOf(
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl",
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiver",
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiverTPlus",
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.carservice.gmscorecompat.CarBluetoothReceiver",
+            "$ANDROID_AUTO_PKG/com.google.android.gearhead.vanagon.VnLaunchPadActivity",
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.wireless.setup.service.impl.WirelessStartupActivity",
+            "$ANDROID_AUTO_PKG/com.google.android.apps.auto.wireless.setup.receiver.WirelessStartupReceiver",
+            "$ANDROID_AUTO_PKG/com.google.android.projection.gearhead.companion.AndroidAutoActivity",
+            "$ANDROID_AUTO_PKG/com.google.android.projection.gearhead.frx.SetupActivity",
+            "com.google.android.gms/com.google.android.gms.phenotype.service.FlagOverrideReceiver",
+        )
+
+        val KNOWN_HEADUNIT_RECEIVER_PACKAGES = listOf(
+            "com.andrerinas.openheadunit",
+            "gb.xxy.hr",
+            "gb.xxy.trial",
         )
 
         val DANGEROUS_AA_PERMISSIONS: List<String> = DeepAdbDiagnosticsEngine.EXPECTED_RUNTIME_PERMISSIONS

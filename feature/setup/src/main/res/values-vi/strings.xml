@@ -63,14 +63,15 @@
 
     <string name="cc_step4_aa_title">Can thiệp sâu Android Auto lên Hệ thống</string>
     <string name="cc_step4_install_first_desc">Máy chưa cài Android Auto. Hãy mở khóa Core Play ở Bước 2, tải Android Auto từ CH Play (hoặc cài tệp APK/APKM ở mục bên dưới), rồi quay lại đây để tiêm cấu hình sâu.</string>
-    <string name="cc_step4_deep_desc">Triển khai gói RRO Overlay Automotive &amp; phụ thuộc TTS/Search nhúng sẵn, gắn lại nguồn cài CH Play (pm install -r -d -i com.android.vending), mở Role Bypass + liên kết Bluetooth xe CompanionDevice và cấp đủ 15+3 quyền.</string>
+    <string name="cc_step4_deep_desc">Kích hoạt cổng nhận USB AOA &amp; Duplex bị ẩn trong manifest (FirstActivityImpl, CarUsbReceiver), tiêm cờ GMS Phenotype CDM Bypass (CompanionDeviceManager__integration_enabled=false) chống sập tiến trình :car trên Android 13–17 khi chưa có system role, mở khóa quyền chạy cửa sổ nền HyperOS (op 10021), gắn nguồn CH Play và cấp đủ 15+3 quyền.</string>
+    <string name="cc_step4_headunit_guide">Lưu ý khi test bằng Open Headunit / Headunit Reloaded: Trên Android 13+ không root, Chế độ độc lập (1 máy) sẽ bị chặn nếu chưa bật cổng 5277. Hãy: (1) Mở Cài đặt AA -> gõ 10 lần Phiên bản -> menu ⋮ -> Bật Khởi động máy chủ thiết bị chính (5277=ON), sau đó (2) dùng máy thứ 2 kết nối qua Wi-Fi Hotspot hoặc cáp USB OTG.</string>
     <string name="cc_step4_car_apps_hint">Phát hiện %1$d ứng dụng xe/bản đồ cài ngoài (%2$s) chưa gắn nguồn CH Play — nhấn mở khóa để hiển thị lên màn hình Android Auto.</string>
     <string name="cc_btn_unlock_car_apps">Mở khóa App Xe (Gắn nguồn CH Play)</string>
     <string name="cc_car_bt_pick_label">Chọn Bluetooth màn hình xe để liên kết CompanionDevice:</string>
     <string name="cc_step4_dual_apps_warn">Phát hiện Ứng dụng kép (User 999) nhân bản Google Maps/Android Auto gây cướp luồng USB AOA khi cắm xe.</string>
     <string name="cc_btn_clean_dual_apps">Xóa xung đột User 999 (Ứng dụng kép)</string>
-    <string name="cc_step4_btn_inject_aa">Can thiệp sâu Android Auto (Role + CDM + Quyền)</string>
-    <string name="cc_btn_reset_usb">Làm mới bắt tay USB / Xe</string>
+    <string name="cc_step4_btn_inject_aa">Can thiệp sâu AA (USB AOA + Phenotype CDM + Quyền)</string>
+    <string name="cc_btn_reset_usb">Kích hoạt lại USB AOA</string>
     <string name="cc_badge_aa_not_installed">CHƯA CÀI</string>
 
     <string name="cc_btn_reverify">Kiểm tra lại</string>
