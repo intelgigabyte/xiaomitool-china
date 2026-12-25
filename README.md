@@ -2,49 +2,31 @@
 
 Made by **Manh Dung** · Package: `com.manhdung.xiaomitool` · License: Apache-2.0
 
-A practical on-device Wireless ADB tool for **Xiaomi and Redmi** phones running **China ROMs** (MIUI 14, HyperOS 1 / 2 / 3 — Android 11 to 17, no root).
+A **non-root** deep system intervention tool (powered by **Shizuku** + **On-Device Wireless ADB** + **microG**) for **Xiaomi and Redmi** phones running **China ROMs** (MIUI 14, HyperOS 1 / 2 / 3 — Android 11 to 17).
 
 [Tiếng Việt](#tiếng-việt)
 
 ---
 
-## What this app actually does
+## Core Non-Root Capabilities
 
-On Chinese Xiaomi/Redmi firmware, Android Auto throws **Communication Error 22** (*"Android Auto was not pre-installed on this device"*). Most guides waste time suggesting random APKs or sketchy scripts. This app connects to `adbd` directly on the phone (`uid=2000`), runs every command ADB is actually allowed to run, and **re-reads the OS (`dumpsys`, `appops get`, `cmd role`, `pm list users`)** to show you what actually changed and what the ROM blocks.
-
-| Feature | Via ADB (No Root) | Status |
-|---|---|---|
-| On-device Wireless ADB pairing (mDNS + notification reply / split-screen) | Yes | Working |
-| Enable dormant `com.google.android.gms`, `gsf`, Play Store | Yes | Working |
-| Grant all 15 Android Auto runtime permissions + `WRITE_SECURE_SETTINGS` | Yes* | Working |
-| Unlock `ACCESS_RESTRICTED_SETTINGS`, Doze whitelist, background run, MIUI Autostart (`10008`), Notification Listener | Yes* | Working |
-| Detect Xiaomi Dual Apps (`user 999`) conflicts | Yes | Working |
-| Verify `GmsCnConfigOverlay` & `SYSTEM_AUTOMOTIVE_PROJECTION` role | Yes | Working |
-| Write `/product/priv-app` or replace `GmsCnConfigOverlay.apk` | **No** | Blocked by Android security (`dm-verity` / `uid=2000`) |
-| Grant 11 `signature\|privileged` permissions (`MANAGE_USB`, `MODIFY_AUDIO_ROUTING`, `CAPTURE_AUDIO_OUTPUT`, etc.) | **No** | Enforced inside `system_server` |
-| Bypass Error 22 by patching/re-signing `gearhead.apk` | **No** | Breaks Google cert check & cannot bypass `system_server` |
-
-*\*Requires **Install via USB** and **USB debugging (Security settings)** enabled in Developer Options (Mi Account + SIM).*
-
-## Why Error 22 still happens without root
-
-From AOSP patches that make user-app Android Auto work on custom ROMs (`sn-00-x/grapheneos-platform_frameworks_base` `5a6e0f90` and `packages/modules/Permission` `7eb8ea62`):
-- `PermissionController/res/xml/roles.xml` sets `systemOnly="true"` for `android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION`.
-- `PermissionManagerServiceImpl` grants the 11 car-projection `signature|privileged` permissions only to a signed pre-installed privileged package.
-- Xiaomi CN ROMs omit the Android Auto stub from `/product/priv-app` and ship `GmsCnConfigOverlay.apk` without the automotive projection config.
-
-So if your bootloader is locked, your realistic options are:
-1. **Xiaomi CarWith** (`com.miui.carlink`) — built into HyperOS CN, no root needed.
-2. **Carlinkit AI Box** — plugs into the car's USB port and runs its own full Android OS with Android Auto / Maps.
-3. **Unlock bootloader** — flash **Xiaomi.eu / Global ROM**, or root (Magisk/KernelSU) with `aa4mg` + `AARoleFix`.
+1. **Dual `uid=2000` Privilege Engine (`Shizuku` + `Built-in Wireless ADB`)**:
+   - **Shizuku 1-Tap (`RikkaApps/Shizuku`)**: Binds a persistent `XiaomiToolUserService` daemon (`uid=2000`) over Binder with zero pairing overhead, running an active **HyperOS Millet / Greezer FCM Watchdog** that automatically repairs `MILLET_NO_RESTRICT_APP` whenever Xiaomi's `PowerKeeper` overwrites it.
+   - **Built-in Wireless ADB**: Custom `XiaomiAdbMdns` (`MulticastLock` + Wi-Fi interface socket check) + notification `RemoteInput` pairing + Split-Screen manual mode.
+2. **HyperOS China FCM & Core Play Unblocker**:
+   - Unfreezes `com.google.android.gms`, `gsf`, `vending`, `org.microg.gms`, `com.google.android.projection.gearhead`, and `com.google.android.apps.maps` inside Xiaomi's hidden `Settings.System` `MILLET_NO_RESTRICT_APP` allowlist.
+   - Disables HyperOS `Greezer` China GMS freeze limiter (`dumpsys greezer IM GMS disable`), exempts UIDs via `cmd netpolicy add restrict-background-whitelist`, and wakes FCM TCP port `5228`.
+3. **microG Alternative Engine (`microg/GmsCore`)**:
+   - Dynamically fetches and installs official `microg/GmsCore` releases via Shizuku/ADB (`org.microg.gms` user flavor side-by-side with China GMS, or full `com.google.android.gms` + `PlayGearheadService` Companion `hw` flavor when no Google-locked stub is preloaded).
+4. **Deep Android Auto System Injection (`uid=2000`)**:
+   - Executes `cmd role set-bypassing-role-qualification true` + `SYSTEM_AUTOMOTIVE_PROJECTION` role grant, disables mutable China GMS overlays (`cmd overlay disable`), associates paired car Bluetooth MACs with `CompanionDeviceManager` (`cmd companiondevice associate`), binds `com.android.vending` installer origin, cleans `User 999` Dual-Apps USB conflicts, and grants all 15 runtime + 3 development permissions.
 
 ## Build locally (Windows PowerShell 5.1)
 
 ```powershell
 .\scripts\setup-env.ps1        # Git, gh, Temurin JDK 17, Android SDK 36
 .\scripts\signing-init.ps1     # Create release keystore once + sync GitHub Secrets
-.\scripts\build.ps1            # Lint, test, R8 release APK, apksigner check
-.\scripts\build.ps1 -Install   # Build and install via adb
+.\scripts\build.ps1            # Lint, unit tests, R8 release APK, apksigner check
 ```
 
 ---
@@ -53,25 +35,16 @@ So if your bootloader is locked, your realistic options are:
 
 Made by **Manh Dung** · Mã gói: `com.manhdung.xiaomitool` · Giấy phép: Apache-2.0
 
-Công cụ ADB không dây chạy trực tiếp trên điện thoại dành cho **Xiaomi và Redmi chạy ROM nội địa Trung Quốc** (MIUI 14, HyperOS 1 / 2 / 3 — Android 11 đến 17, không cần root).
+Bộ công cụ can thiệp hệ thống sâu **không cần root** (kết hợp **Shizuku** + **Wireless ADB trực tiếp trên máy** + **microG**) dành cho **Xiaomi và Redmi chạy ROM nội địa Trung Quốc** (MIUI 14, HyperOS 1 / 2 / 3 — Android 11 đến 17).
 
-### App làm được gì thật sự?
-- Ghép nối ADB không dây ngay trên máy (`mDNS` + nhập mã 6 số trực tiếp trên thông báo, hoặc chia đôi màn hình).
-- 1 chạm bật GMS/GSF/Play Store ẩn có sẵn, cấp toàn bộ 15 quyền runtime + `WRITE_SECURE_SETTINGS`, mở khóa `ACCESS_RESTRICTED_SETTINGS`, bỏ tối ưu pin Doze, cho chạy nền, Tự khởi chạy MIUI (`10008`), quyền đọc thông báo và dò xung đột Dual Apps (`user 999`).
-- **Tự truy vấn lại hệ điều hành sau khi chạy** (`dumpsys package`, `appops get`, `cmd role`, `pm list users`) để kiểm chứng từng mục thực sự đã có hiệu lực hay bị OS chặn.
-- Mở nhanh **Xiaomi CarWith** (`com.miui.carlink`), xuất báo cáo chẩn đoán đầy đủ, hoặc hoàn tác các thay đổi ADB an toàn.
-
-### Tại sao vẫn dính Lỗi kết nối 22 nếu không root?
-Vì trên ROM nội địa Trung Quốc khóa bootloader:
-- `gearhead` không nằm trong `/product/priv-app`.
-- `roles.xml` khóa `SYSTEM_AUTOMOTIVE_PROJECTION` ở `systemOnly="true"`, còn `GmsCnConfigOverlay.apk` bỏ cấu hình trình chiếu xe.
-- `system_server` (uid 1000) chặn 11 quyền `signature|privileged`. ADB (`uid=2000`) không thể ghi vào `/system` hay `/product`.
-- Sửa / ký lại file APK Android Auto cũng không qua mặt được `system_server` mà còn làm hỏng chữ ký Google (`FDB00C43...`).
-
-Hướng giải quyết thực tế nếu không mở khóa bootloader: dùng **Xiaomi CarWith** có sẵn trên HyperOS CN hoặc cắm **Carlinkit AI Box**. Nếu mở khóa bootloader được: cài **Xiaomi.eu / Global ROM** hoặc root (**Magisk / KernelSU** + `aa4mg` + `AARoleFix`).
+### Các tính năng can thiệp sâu (Không Root)
+- **Kết nối kép Shizuku (1 chạm) hoặc Wireless ADB tích hợp**: Tự động chạy tiến trình `XiaomiToolUserService` ở quyền `uid=2000` kèm **Daemon Watchdog Millet/FCM** tự khôi phục danh sách miễn đóng băng mỗi khi `PowerKeeper` của HyperOS ghi đè.
+- **Phá băng Core Play Nội Địa & Mở khóa FCM Cổng 5228**: Ghim GMS, Play Store, microG, Google Maps và Android Auto vào `MILLET_NO_RESTRICT_APP`, tắt bộ khóa `Greezer IM GMS`, mở whitelist mạng nền `netpolicy` và kích hoạt lại kết nối đẩy FCM `5228`.
+- **Tích hợp microG (`microg/GmsCore`)**: Tự động tải, cài đặt qua Shizuku/ADB và cấp quyền cho microG chính chủ (`org.microg.gms` chạy song song không xung đột chữ ký, hoặc bản `hw` kèm `PlayGearheadService` trên máy chưa khóa stub GMS).
+- **Tiêm cấu hình sâu cho Android Auto**: Bật cờ `set-bypassing-role-qualification true` + gán role `SYSTEM_AUTOMOTIVE_PROJECTION`, vô hiệu hóa các `CN Overlay` không tĩnh, liên kết thẳng địa chỉ MAC Bluetooth màn hình xe vào `CompanionDeviceManager`, gán nguồn cài `com.android.vending`, dọn sạch xung đột *Ứng dụng kép (`User 999`)* và cấp trọn bộ 15+3 quyền hệ thống.
 
 ### Tài liệu kỹ thuật
-- [Nghiên cứu & Bằng chứng AOSP](docs/RESEARCH.md)
+- [Nghiên cứu hệ thống HyperOS CN, Shizuku & microG](docs/RESEARCH.md)
 - [Ma trận quyền Android Auto](docs/PERMISSIONS_MATRIX.md)
 - [Ký APK & Chứng chỉ](docs/SIGNING.md)
 - [Giấy phép thư viện](docs/LICENSES.md)

@@ -121,3 +121,23 @@ Inspection of the actual AOSP patches in `sn-00-x/grapheneos-platform_frameworks
 4. If full native USB Android Auto projection proves strictly blocked by **Communication Error 22 ("Android Auto must be pre-installed")** due to missing `/system/priv-app` + `GmsCnConfigOverlay` on locked-bootloader CN ROMs, the honest minimum viable alternatives to present to the user are:
    - Unlocking bootloader → flashing **Xiaomi.eu / Global / EEA ROM** (includes native system-level AA + `GmsConfigOverlayCommon.apk`), OR Magisk/KernelSU + `aa4mg` + `AARoleFix`, OR
    - Using Xiaomi's native **CarWith** (Baidu CarLife / ICCOA Carlink) + Carlinkit/bridge adapter if the bootloader must remain permanently locked.
+
+---
+
+## 5. Deep Non-Root Interventions Added (HyperOS FCM/Greezer, Shizuku Daemon, microG & Shell Permissions)
+
+1. **HyperOS China Greezer / Millet / PowerKeeper Freeze on Core Play & FCM:**
+   - On Xiaomi China ROMs (`/system/etc/permissions/services.cn.google.xml` declaring `cn.google.services`), standard AOSP `dumpsys deviceidle whitelist` does **not** prevent Xiaomi's cgroup freezer (`Greezer` + `Millet`) from freezing `com.google.android.gms` and dropping FCM TCP port `5228` (`ERR_IO_FIN`).
+   - The decisive package-level exemption read by `Greezer` is `Settings.System` **`MILLET_NO_RESTRICT_APP`** (comma-separated package list), paired with runtime `dumpsys greezer IM GMS disable` (`mGmsLimitEnabled = false`) and `cmd netpolicy add restrict-background-whitelist <uid>`.
+   - Because `PowerKeeper` periodically rewrites `MILLET_NO_RESTRICT_APP`, our Shizuku `UserService` daemon (`XiaomiToolUserService`, `uid=2000`) runs a background watchdog every 15 seconds to preserve and restore GMS, Play Store, microG, Google Maps, and Android Auto without clobbering user entries.
+
+2. **AOSP `com.android.shell` (`uid=2000`) Privileged Capabilities Used Without Root:**
+   - From `frameworks/base/packages/Shell/AndroidManifest.xml`, `uid=2000` (Shizuku & Wireless ADB) holds:
+     - `android.permission.BYPASS_ROLE_QUALIFICATION` + `android.permission.MANAGE_ROLE_HOLDERS`: allows running `cmd role set-bypassing-role-qualification true` prior to `cmd role add-role-holder --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION com.google.android.projection.gearhead`. (Note: in newer Mainline `PermissionController` builds, `Role.java` checks `mAllowBypassingQualification`; we execute the sequence empirically and verify `get-role-holders` live).
+     - `android.permission.CHANGE_OVERLAY_PACKAGES`: allows disabling mutable China restriction RROs via `cmd overlay disable --user 0 <overlayPkg>`.
+     - `android.permission.MANAGE_COMPANION_DEVICES` + `android.permission.REQUEST_COMPANION_PROFILE_AUTOMOTIVE_PROJECTION`: allows binding Android Auto directly to the user's paired car Bluetooth MAC via `cmd companiondevice associate 0 com.google.android.projection.gearhead <MAC> android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION false`.
+
+3. **microG (`microg/GmsCore`) Non-Root Deployment Modes:**
+   - **ROMs with preloaded Google-signed `/product/priv-app/GmsCore`**: Android `PackageManager` pins `com.google.android.gms` to Google's RSA key (`INSTALL_FAILED_UPDATE_INCOMPATIBLE` if overwritten). Official `org.microg.gms-*-user.apk` installs cleanly side-by-side via Shizuku/ADB (`pm install-create -i com.android.vending`), providing independent FCM (`McsService`) and UnifiedNlp location modules.
+   - **ROMs without preloaded Google-signed `GmsCore`**: Full `com.google.android.gms-*-hw.apk` + `com.android.vending-*-hw.apk` (which includes `PlayGearheadService` returning `Finsky.IsValid = true`) installs directly via Shizuku/ADB.
+   - *Upstream note:* In `microg/GmsCore`, `org.microg.gms.car.CarService` currently remains a stub (`// TODO`), while modern Android Auto embeds its own projection stack inside `gearhead` (`CarChimeraService`).

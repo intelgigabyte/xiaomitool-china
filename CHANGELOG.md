@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Non-Root Shizuku Daemon, HyperOS FCM/Greezer Unblocker & microG Suite:**
+  - Integrated `dev.rikka.shizuku:api:13.1.5` and `dev.rikka.shizuku:provider:13.1.5` with `XiaomiToolUserService` (`:core:server`, `uid=2000` Binder `UserService` + 128 KB chunked binary installer + background Millet/Greezer FCM Watchdog daemon) unified in `AdbSessionRepository`.
+  - Implemented HyperOS China Core Play & FCM unblocking (`Settings.System` `MILLET_NO_RESTRICT_APP` merge, `dumpsys greezer IM GMS disable`, `cmd netpolicy add restrict-background-whitelist`, live `GcmService`/`McsService` port 5228 socket telemetry, and `cn.google.services` detection).
+  - Implemented `MicrogReleaseInstaller` (`:core:installer`) to download, verify, install, and configure official `microg/GmsCore` releases (`org.microg.gms` user flavor and `hw` `PlayGearheadService` flavor) via Shizuku or Wireless ADB.
+  - Added deep non-root Android Auto interventions in `XiaomiSetupEngine`: `cmd role set-bypassing-role-qualification true` + `SYSTEM_AUTOMOTIVE_PROJECTION` role grant, mutable CN overlay disabling (`cmd overlay disable`), paired car Bluetooth `CompanionDeviceManager` association (`cmd companiondevice associate`), `com.android.vending` installer binding, `User 999` Dual-Apps cleanup, and USB handshake reset.
+
 ### Fixed
 - **Wireless ADB Pairing & Auto-Connect on HyperOS:**
   - Replaced `libadb-android`'s broken `AdbMdns` (which tested port availability against `127.0.0.1` instead of the active Wi-Fi interface IP and dropped valid Wireless Debugging ports) with a custom `XiaomiAdbMdns` holding `WifiManager.MulticastLock`, serializing `NsdManager.resolveService` calls, normalizing IPv6 `%wlan0` scope suffixes, and verifying `TCP_LISTEN` directly on active local network interfaces.
