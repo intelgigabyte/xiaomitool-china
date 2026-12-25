@@ -2,6 +2,7 @@ package io.github.intelgigabyte.xiaomitool.core.installer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -26,5 +27,26 @@ class PackageVerifierTest {
     fun parsesPmInstallCreateSessionId() {
         assertEquals("987654321", ApkSessionInstaller.parseSessionId("Success: created install session [987654321]"))
         assertEquals(null, ApkSessionInstaller.parseSessionId("Failure [INSTALL_FAILED_USER_RESTRICTED]"))
+    }
+
+    @Test
+    fun parsesMicrogGithubReleaseAssetsJson() {
+        val sampleJson = """
+            {
+              "tag_name": "v0.3.19.252432",
+              "assets": [
+                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.android.vending-85222538-hw.apk"},
+                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.google.android.gms-252432038-hw.apk"},
+                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/org.microg.gms-252432038-user.apk"}
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = MicrogReleaseInstaller.parseReleaseJson(sampleJson)
+        assertNotNull(parsed)
+        assertEquals("v0.3.19.252432", parsed!!.tagName)
+        assertTrue(parsed.userGmsUrl.endsWith("-user.apk"))
+        assertTrue(parsed.hwGmsUrl.endsWith("-hw.apk"))
+        assertTrue(parsed.hwVendingUrl.contains("com.android.vending-"))
     }
 }
