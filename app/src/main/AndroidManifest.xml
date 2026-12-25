@@ -8,12 +8,16 @@
     <!-- Android 11-17 package visibility for GMS, microG, Shizuku, Android Auto & Xiaomi CarWith -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="app.revanced.android.gms" />
         <package android:name="org.microg.gms" />
+        <package android:name="com.manhdung.xiaomitool.overlay.automotive" />
         <package android:name="com.google.android.gms" />
         <package android:name="com.google.android.gsf" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.miui.carlink" />
     </queries>
 

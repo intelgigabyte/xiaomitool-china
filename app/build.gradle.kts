@@ -1,4 +1,6 @@
 import java.io.File
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -91,6 +93,171 @@ if (isReleaseBuildRequested && releaseSigningData == null) {
     )
 }
 
+val generatedBundledAssetsDir = layout.buildDirectory.dir("generated/bundled_assets")
+
+/**
+ * Builds clean-room embedded helper APKs (automotive RRO overlay + TTS/Search dependency stubs)
+ * from XML sources in `rootProject/payloads/` using Android SDK `aapt2` + `apksigner`, and bundles
+ * the SHA-256-verified Apache-2.0 Xiaomi-compatible microG Services (`app.revanced.android.gms`)
+ * into `assets/payloads/` so XiaomiTool China works 100% offline with zero binary APKs committed to Git.
+ */
+val prepareBundledPayloads by tasks.registering {
+    val payloadsSourceRoot = rootProject.file("payloads")
+    inputs.dir(payloadsSourceRoot)
+    outputs.dir(generatedBundledAssetsDir)
+
+    doLast {
+        val outPayloadsDir = generatedBundledAssetsDir.get().asFile.resolve("payloads").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val workDir = layout.buildDirectory.get().asFile.resolve("tmp/payload_build").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val sdkDir = System.getenv("ANDROID_HOME")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: System.getenv("ANDROID_SDK_ROOT")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: rootProject.file("local.properties").takeIf { it.exists() }?.let { lp ->
+                Properties().apply { lp.inputStream().use(::load) }.getProperty("sdk.dir")?.let(::File)
+            }
+            ?: File(System.getProperty("user.home"), if (isWindows) "AppData/Local/Android/Sdk" else "Android/Sdk")
+
+        val buildToolsRoot = File(sdkDir, "build-tools")
+        val latestBtDir = buildToolsRoot.listFiles()
+            ?.filter { it.isDirectory }
+            ?.sortedByDescending { it.name }
+            ?.firstOrNull { File(it, if (isWindows) "aapt2.exe" else "aapt2").exists() }
+            ?: throw GradleException("Could not locate Android SDK build-tools (aapt2) under $buildToolsRoot")
+
+        val aapt2Bin = File(latestBtDir, if (isWindows) "aapt2.exe" else "aapt2").absolutePath
+        val apksignerBin = File(latestBtDir, if (isWindows) "apksigner.bat" else "apksigner").absolutePath
+
+        val platformsRoot = File(sdkDir, "platforms")
+        val androidJar = File(platformsRoot, "android-36/android.jar").takeIf { it.exists() }
+            ?: File(platformsRoot, "android-35/android.jar").takeIf { it.exists() }
+            ?: platformsRoot.listFiles()
+                ?.sortedByDescending { it.name }
+                ?.map { File(it, "android.jar") }
+                ?.firstOrNull { it.exists() }
+            ?: throw GradleException("Could not locate android.jar under $platformsRoot")
+
+        fun runTool(cmd: List<String>) {
+            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            val code = proc.waitFor()
+            if (code != 0) {
+                throw GradleException("Tool failed (exit=$code): ${cmd.joinToString(" ")}\n$out")
+            }
+        }
+
+        // Prepare signing keystore for helper APKs (uses release key if available, else ephemeral PKCS12)
+        val helperSigning: ReleaseSigningData = releaseSigningData ?: run {
+            val tempKs = File(workDir, "ephemeral_payload.p12")
+            val pass = "xiaomitool_ephemeral_123"
+            val javaHome = System.getProperty("java.home")
+            val keytool = File(javaHome, if (isWindows) "bin/keytool.exe" else "bin/keytool").absolutePath
+            runTool(
+                listOf(
+                    keytool, "-genkeypair", "-v",
+                    "-keystore", tempKs.absolutePath,
+                    "-storetype", "PKCS12",
+                    "-storepass", pass,
+                    "-keypass", pass,
+                    "-alias", "payload",
+                    "-keyalg", "RSA",
+                    "-keysize", "2048",
+                    "-validity", "10000",
+                    "-dname", "CN=XiaomiTool Payload,O=ManhDung,C=VN",
+                ),
+            )
+            ReleaseSigningData(tempKs, pass, "payload", pass)
+        }
+
+        fun compileCleanRoomApk(srcSubdir: String, outputFileName: String) {
+            val srcDir = File(payloadsSourceRoot, srcSubdir)
+            val manifest = File(srcDir, "AndroidManifest.xml")
+            val resDir = File(srcDir, "res")
+            val itemWork = File(workDir, srcSubdir).apply { mkdirs() }
+            val unsignedApk = File(itemWork, "unsigned.apk")
+            val signedApk = File(outPayloadsDir, outputFileName)
+
+            val linkArgs = mutableListOf(
+                aapt2Bin, "link",
+                "-I", androidJar.absolutePath,
+                "--manifest", manifest.absolutePath,
+                "-o", unsignedApk.absolutePath,
+            )
+
+            if (resDir.exists()) {
+                val compiledZip = File(itemWork, "compiled_res.zip")
+                runTool(
+                    listOf(
+                        aapt2Bin, "compile",
+                        "--dir", resDir.absolutePath,
+                        "-o", compiledZip.absolutePath,
+                    ),
+                )
+                linkArgs.add(compiledZip.absolutePath)
+            }
+
+            runTool(linkArgs)
+
+            runTool(
+                listOf(
+                    apksignerBin, "sign",
+                    "--ks", helperSigning.storeFile.absolutePath,
+                    "--ks-pass", "pass:${helperSigning.storePassword}",
+                    "--ks-key-alias", helperSigning.keyAlias,
+                    "--key-pass", "pass:${helperSigning.keyPassword}",
+                    "--v2-signing-enabled", "true",
+                    "--v3-signing-enabled", "true",
+                    "--out", signedApk.absolutePath,
+                    unsignedApk.absolutePath,
+                ),
+            )
+        }
+
+        compileCleanRoomApk("aa-role-overlay", "xiaomitool-aa-role-overlay.apk")
+        compileCleanRoomApk("tts-stub", "xiaomitool-tts-stub.apk")
+        compileCleanRoomApk("velvet-stub", "xiaomitool-velvet-stub.apk")
+
+        // Bundle SHA-256 verified Apache-2.0 Xiaomi-compatible microG Services (app.revanced.android.gms)
+        val microgUrl = "https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-hw-signed.apk"
+        val expectedMicrogSha256 = "5445f21438c50c947ecf1d33f4357b2a640bfd77278631c6b9e859c0c14001e1"
+        val cacheDir = File(System.getProperty("user.home"), ".xiaomitool-china/payload-cache").apply { mkdirs() }
+        val cachedMicrog = File(cacheDir, "app.revanced.android.gms-250932004-hw-signed.apk")
+
+        fun sha256Of(file: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (n > 0) md.update(buf, 0, n)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        if (!cachedMicrog.exists() || !sha256Of(cachedMicrog).equals(expectedMicrogSha256, ignoreCase = true)) {
+            logger.lifecycle("Downloading Apache-2.0 Xiaomi microG payload from $microgUrl ...")
+            URI.create(microgUrl).toURL().openStream().use { input ->
+                cachedMicrog.outputStream().use { output -> input.copyTo(output) }
+            }
+            val downloadedHash = sha256Of(cachedMicrog)
+            if (!downloadedHash.equals(expectedMicrogSha256, ignoreCase = true)) {
+                cachedMicrog.delete()
+                throw GradleException("Bundled microG SHA-256 mismatch! Expected $expectedMicrogSha256, got $downloadedHash")
+            }
+        }
+
+        cachedMicrog.copyTo(File(outPayloadsDir, "microg-xiaomi-gmscore.apk"), overwrite = true)
+    }
+}
+
 android {
     namespace = "io.github.intelgigabyte.xiaomitool"
     compileSdk = 36
@@ -104,6 +271,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "AUTH_REQUIRED", "false")
+    }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(generatedBundledAssetsDir)
+        }
     }
 
     signingConfigs {
@@ -166,6 +339,14 @@ android {
         warningsAsErrors = false
         checkReleaseBuilds = false
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion")
+    }
+}
+
+tasks.configureEach {
+    if (name != "prepareBundledPayloads" &&
+        (name.contains("Assets", ignoreCase = true) || name.contains("Lint", ignoreCase = true))
+    ) {
+        dependsOn(prepareBundledPayloads)
     }
 }
 

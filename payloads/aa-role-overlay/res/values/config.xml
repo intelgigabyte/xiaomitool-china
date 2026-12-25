@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Clean-room non-root RRO counterpart of AARoleFix (GmsConfigOverlayCommon) & aa4mg (AndroidAutoOverlay) -->
+    <string name="config_systemAutomotiveProjection" translatable="false">com.google.android.projection.gearhead</string>
+    <string name="config_defaultListenerAccessPackages" translatable="false">com.android.launcher3:com.google.android.projection.gearhead</string>
+    <string name="config_systemCompanionDeviceProvider" translatable="false">com.google.android.gms</string>
+    <string name="config_systemSpeechRecognizer" translatable="false">com.google.android.tts</string>
+
+    <bool name="config_enableFusedLocationOverlay">true</bool>
+    <bool name="config_enableGeocoderOverlay">true</bool>
+    <bool name="config_enableGeofenceOverlay">true</bool>
+    <bool name="config_enableNetworkLocationOverlay">true</bool>
+
+    <string-array name="config_locationProviderPackageNames" translatable="false">
+        <item>com.google.android.gms</item>
+        <item>app.revanced.android.gms</item>
+        <item>org.microg.gms</item>
+        <item>com.android.location.fused</item>
+    </string-array>
+
+    <string-array name="vendor_cross_profile_apps" translatable="false">
+        <item>com.google.android.googlequicksearchbox</item>
+        <item>com.google.android.projection.gearhead</item>
+    </string-array>
+</resources>

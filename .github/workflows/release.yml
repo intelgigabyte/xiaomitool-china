@@ -28,6 +28,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache verified Apache-2.0 bundled payload
+        uses: actions/cache@v4
+        with:
+          path: ~/.xiaomitool-china/payload-cache
+          key: xiaomitool-payload-cache-v0.3.13.2.250932
+
       - name: Ensure gradlew is executable
         run: chmod +x ./gradlew
 
