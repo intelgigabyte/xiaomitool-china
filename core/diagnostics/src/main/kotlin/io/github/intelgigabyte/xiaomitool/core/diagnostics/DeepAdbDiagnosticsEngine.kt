@@ -55,6 +55,9 @@ data class DeepDiagnosticsReport(
     val aaDozeWhitelisted: Boolean,
     val aaNotificationListenerAllowed: Boolean,
     val aaMiuiAutostartAllowed: Boolean,
+    val aaMiuiBackgroundStartAllowed: Boolean = false,
+    val aaUsbAccessoryHandlerActive: Boolean = false,
+    val aaHeadUnitServerListening: Boolean = false,
     val hasDualAppsConflict: Boolean,
     val carWithInstalled: Boolean,
     val hiddenGooglePackages: List<String>,
@@ -93,6 +96,7 @@ data class DeepDiagnosticsReport(
 
     val isAndroidAutoFullyPermitted: Boolean
         get() = isAndroidAutoInstalled &&
+            aaUsbAccessoryHandlerActive &&
             aaGrantedPermissionsCount == aaExpectedPermissionsCount &&
             aaBackgroundAllowed &&
             aaDozeWhitelisted &&
@@ -127,6 +131,7 @@ data class DeepDiagnosticsReport(
             appendLine("Missing Perms   : ${aaMissingPermissions.joinToString { it.substringAfterLast('.') }}")
         }
         appendLine("Restricted Ops  : $aaRestrictedSettingsAllowed | Background=$aaBackgroundAllowed | Doze=$aaDozeWhitelisted | Notif=$aaNotificationListenerAllowed")
+        appendLine("USB AOA Handler : active=$aaUsbAccessoryHandlerActive (FirstActivityImpl) | MIUI BG Start(10021)=$aaMiuiBackgroundStartAllowed | HeadUnit 5277=$aaHeadUnitServerListening")
         appendLine("Projection Role : ${automotiveRoleHoldersRaw.ifBlank { "(none)" }}")
         appendLine("CDM Associations: ${companionAssociationsRaw.lineSequence().take(4).joinToString(" ; ").ifBlank { "(none)" }}")
         appendLine("AA Role Overlay : active=${cnOverlays.customAutomotiveOverlayActive} | CN mutable=${cnOverlays.mutableOverlays} | CN static=${cnOverlays.staticOverlays}")
@@ -269,6 +274,23 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         } else {
             ""
         }
+        val bgStartOut = if (aaInstalled) {
+            adbSession.runShell("appops get $ANDROID_AUTO_PKG 10021").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val usbQueryOut = if (aaInstalled) {
+            adbSession.runShell(
+                "cmd package query-activities --brief -a android.hardware.usb.action.USB_ACCESSORY_ATTACHED",
+            ).getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val tcp5277Out = if (aaInstalled) {
+            adbSession.runShell("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
         val dozeOut = adbSession.runShell("dumpsys deviceidle whitelist").getOrNull()?.stdout.orEmpty()
         val notifListenerOut = adbSession.runShell("settings get secure enabled_notification_listeners")
             .getOrNull()?.stdout.orEmpty()
@@ -365,6 +387,9 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             aaDozeWhitelisted = dozeOut.contains(ANDROID_AUTO_PKG),
             aaNotificationListenerAllowed = notifListenerOut.contains(ANDROID_AUTO_PKG),
             aaMiuiAutostartAllowed = DiagnosticsParser.parseAppOpAllowed(autostartOut),
+            aaMiuiBackgroundStartAllowed = DiagnosticsParser.parseAppOpAllowed(bgStartOut),
+            aaUsbAccessoryHandlerActive = DiagnosticsParser.parseUsbAccessoryHandlerActive(usbQueryOut),
+            aaHeadUnitServerListening = DiagnosticsParser.parseHeadUnitServerListening(tcp5277Out),
             hasDualAppsConflict = dualAppsConflict,
             carWithInstalled = carWithInstalled,
             hiddenGooglePackages = googlePackages,

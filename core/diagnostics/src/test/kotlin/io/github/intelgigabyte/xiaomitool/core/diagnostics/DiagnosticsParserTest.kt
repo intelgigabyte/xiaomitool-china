@@ -220,4 +220,46 @@ class DiagnosticsParserTest {
             ),
         )
     }
+
+    @Test
+    fun parsesUsbAccessoryHandlerHeadUnit5277AndDisabledProjectionComponents() {
+        assertFalse(DiagnosticsParser.parseUsbAccessoryHandlerActive("No activities found"))
+        assertTrue(
+            DiagnosticsParser.parseUsbAccessoryHandlerActive(
+                "1 activity found:\n  com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl",
+            ),
+        )
+
+        val procTcp6 = "  sl  local_address                         remote_address                        st\n" +
+            "   4: 00000000000000000000000000000000:149D 00000000000000000000000000000000:0000 0A 00000000:00000000"
+        assertTrue(DiagnosticsParser.parseHeadUnitServerListening(procTcp6))
+        assertFalse(
+            DiagnosticsParser.parseHeadUnitServerListening(
+                "   4: 00000000:0050 00000000:0000 0A",
+            ),
+        )
+
+        val aaDump = """
+            Activity Resolver Table:
+              8a1b2c com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl filter 12345
+              9d8e7f com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiverTPlus filter 54321
+            User 0: ceDataInode=123 installed=true
+              disabledComponents:
+                com.google.android.gearhead.vanagon.VnLaunchPadActivity
+              runtime permissions:
+        """.trimIndent()
+        val comps = DiagnosticsParser.discoverProjectionComponentsToEnable(
+            aaDump,
+            "com.google.android.projection.gearhead",
+        )
+        assertTrue(
+            comps.contains("com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl"),
+        )
+        assertTrue(
+            comps.contains("com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiverTPlus"),
+        )
+        assertTrue(
+            comps.contains("com.google.android.projection.gearhead/com.google.android.gearhead.vanagon.VnLaunchPadActivity"),
+        )
+    }
 }

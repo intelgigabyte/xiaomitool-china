@@ -363,4 +363,84 @@ object DiagnosticsParser {
             dualUserPackagesOutput.contains("com.google.android.apps.maps") ||
             dualUserPackagesOutput.contains("com.google.android.gms")
     }
+
+    /**
+     * Checks `cmd package query-activities --brief -a android.hardware.usb.action.USB_ACCESSORY_ATTACHED`
+     * to verify that `FirstActivityImpl` (which ships `android:enabled="false"` in `gearhead` manifest
+     * and stays disabled on Xiaomi China ROMs, causing "No installed apps work with this USB accessory")
+     * is enabled and actively handling USB AOA attachments.
+     */
+    fun parseUsbAccessoryHandlerActive(queryActivitiesOutput: String): Boolean {
+        if (queryActivitiesOutput.isBlank() ||
+            queryActivitiesOutput.contains("No activities found", ignoreCase = true)
+        ) {
+            return false
+        }
+        return queryActivitiesOutput.contains("com.google.android.projection.gearhead/", ignoreCase = true) ||
+            queryActivitiesOutput.contains("com.google.android.gms/", ignoreCase = true)
+    }
+
+    /**
+     * Detects whether Android Auto's Developer Head Unit Server (`ServerSocket(5277)`) is currently
+     * listening, supporting both `netstat -tln` (`:5277`) and `/proc/net/tcp` + `/proc/net/tcp6`
+     * (`:149D` in hex with socket state `0A` = `TCP_LISTEN`).
+     */
+    fun parseHeadUnitServerListening(socketOutput: String): Boolean {
+        if (socketOutput.isBlank()) return false
+        return socketOutput.lineSequence().any { raw ->
+            val line = raw.trim()
+            val netstatMatch = line.contains(":5277 ") || line.endsWith(":5277")
+            val procTcpMatch = Regex("""^[0-9]+:\s+[0-9A-Fa-f]+:149[Dd]\s+[0-9A-Fa-f]+:[0-9A-Fa-f]+\s+0[Aa]\b""")
+                .containsMatchIn(line)
+            netstatMatch || procTcpMatch
+        }
+    }
+
+    /**
+     * Extracts projection/USB/wireless/car components inside `dumpsys package <pkg>` that are either
+     * listed under User 0 `disabledComponents:` or match critical entry-point names (`FirstActivity`,
+     * `CarUsbReceiver`, `CarBluetoothReceiver`, `WirelessStartup`, `VnLaunchPadActivity`) so `uid=2000`
+     * can enable them via `pm enable --user 0`.
+     */
+    fun discoverProjectionComponentsToEnable(
+        dumpsysPackageOutput: String,
+        targetPkg: String,
+    ): List<String> {
+        if (dumpsysPackageOutput.isBlank()) return emptyList()
+        val found = LinkedHashSet<String>()
+        val user0Scope = dumpsysPackageOutput.substringBefore("User 999:")
+
+        // 1. Any explicit component under disabledComponents:
+        val disabledBlock = user0Scope.substringAfter("disabledComponents:", "")
+            .substringBefore("enabledComponents:")
+            .substringBefore("runtime permissions:")
+        Regex("""^\s+([A-Za-z0-9._$]+)\s*$""", RegexOption.MULTILINE)
+            .findAll(disabledBlock)
+            .forEach { m ->
+                val cls = m.groupValues[1].trim()
+                if (cls.contains('.')) {
+                    found.add("$targetPkg/$cls")
+                }
+            }
+
+        // 2. Any declared component in `targetPkg` matching USB AOA / Duplex / Wireless / Car receivers
+        val componentRegex = Regex("""$targetPkg/([A-Za-z0-9._$]+)""")
+        val keywords = listOf(
+            "FirstActivity",
+            "CarUsbReceiver",
+            "CarBluetoothReceiver",
+            "WirelessStartup",
+            "VnLaunchPadActivity",
+            "UsbAccessory",
+            "FlagOverrideReceiver",
+        )
+        componentRegex.findAll(user0Scope).forEach { m ->
+            val cls = m.groupValues[1].trimEnd(':', ',', ';', ')')
+            val fullClass = if (cls.startsWith(".")) "$targetPkg$cls" else cls
+            if (keywords.any { kw -> fullClass.contains(kw, ignoreCase = true) }) {
+                found.add("$targetPkg/$fullClass")
+            }
+        }
+        return found.toList()
+    }
 }

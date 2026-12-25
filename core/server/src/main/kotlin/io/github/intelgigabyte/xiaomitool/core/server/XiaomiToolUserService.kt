@@ -182,6 +182,23 @@ internal object MilletGuardRunner {
             runRawShell("dumpsys greezer IM GMS disable")
             repaired = true
         }
+
+        // Self-heal Android Auto USB AOA entry point (`FirstActivityImpl`) if GMS/Play update re-disables it
+        val aaPath = runRawShell("pm path com.google.android.projection.gearhead")
+        if (aaPath.contains("package:")) {
+            val usbHandler = runRawShell(
+                "cmd package query-activities --brief -a android.hardware.usb.action.USB_ACCESSORY_ATTACHED",
+            )
+            if (!usbHandler.contains("com.google.android.projection.gearhead/", ignoreCase = true)) {
+                runRawShell(
+                    "pm enable --user 0 com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl; " +
+                        "pm enable --user 0 com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiver; " +
+                        "pm enable --user 0 com.google.android.projection.gearhead/com.google.android.apps.auto.carservice.gmscorecompat.CarUsbReceiverTPlus; " +
+                        "cmd appops set com.google.android.projection.gearhead 10021 allow",
+                )
+                repaired = true
+            }
+        }
         return repaired
     }
 
