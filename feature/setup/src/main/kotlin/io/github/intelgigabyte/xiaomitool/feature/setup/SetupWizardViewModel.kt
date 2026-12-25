@@ -19,12 +19,10 @@ import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuStatus
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepAdbDiagnosticsEngine
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepDiagnosticsReport
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DiagnosticsParser
-import io.github.intelgigabyte.xiaomitool.core.diagnostics.GmsPresence
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.RomVariant
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.SystemPropReader
 import io.github.intelgigabyte.xiaomitool.core.installer.ApkSessionInstaller
 import io.github.intelgigabyte.xiaomitool.core.installer.InstallOutcome
-import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
 import io.github.intelgigabyte.xiaomitool.core.installer.MicrogReleaseInstaller
 import io.github.intelgigabyte.xiaomitool.core.installer.StagedApkInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +53,7 @@ data class LocalReadiness(
     val gmsEnabledLocally: Boolean = false,
     val playStoreEnabledLocally: Boolean = false,
     val microgInstalledLocally: Boolean = false,
+    val microgBundledOffline: Boolean = false,
     val androidAutoInstalled: Boolean = false,
 ) {
     val allCoreTogglesReady: Boolean
@@ -92,25 +91,6 @@ data class ControlCenterUiState(
 
     val isAndroidAutoFullyPermitted: Boolean
         get() = deepReport?.isAndroidAutoFullyPermitted == true
-
-    /**
-     * Picks the safe official microG package flavor:
-     * - If the China ROM has NO factory Google-signed `/product/priv-app/GmsCore` (or already uses microG),
-     *   we can install full `com.google.android.gms` + `com.android.vending` (`PlayGearheadService`) `-hw.apk`.
-     * - If factory `/product/priv-app/GmsCore` is present with Google's certificate, Android `PackageManager`
-     *   blocks replacing `com.google.android.gms` without root, so we install `org.microg.gms` (`-user.apk`).
-     */
-    val recommendedMicrogFlavor: MicrogInstallFlavor
-        get() {
-            val rep = deepReport
-            return if (rep != null && (rep.gmsStatus.presence == GmsPresence.ABSENT || rep.isGmsMicrogFlavor)) {
-                MicrogInstallFlavor.FULL_REPLACEMENT_HW
-            } else if (rep == null && !localReadiness.gmsInstalledLocally) {
-                MicrogInstallFlavor.FULL_REPLACEMENT_HW
-            } else {
-                MicrogInstallFlavor.USER_SIDE_BY_SIDE
-            }
-        }
 }
 
 @HiltViewModel
@@ -209,8 +189,10 @@ class SetupWizardViewModel @Inject constructor(
         val (shizukuInstalled, _) = probePackageState("moe.shizuku.privileged.api")
         val (gmsInstalled, gmsEnabled) = probePackageState("com.google.android.gms")
         val (_, playEnabled) = probePackageState("com.android.vending")
-        val (microgInstalled, microgEnabled) = probePackageState(XiaomiSetupEngine.MICROG_USER_PKG)
+        val (xiaomiMicrogInstalled, xiaomiMicrogEnabled) = probePackageState(MicrogReleaseInstaller.XIAOMI_MICROG_PKG)
+        val (userMicrogInstalled, userMicrogEnabled) = probePackageState(XiaomiSetupEngine.MICROG_USER_PKG)
         val (aaInstalled, aaEnabled) = probePackageState(XiaomiSetupEngine.ANDROID_AUTO_PKG)
+        val bundledOffline = microgInstaller.isXiaomiMicrogBundledOffline()
 
         _uiState.update {
             it.copy(
@@ -230,7 +212,8 @@ class SetupWizardViewModel @Inject constructor(
                     gmsInstalledLocally = gmsInstalled,
                     gmsEnabledLocally = gmsEnabled,
                     playStoreEnabledLocally = playEnabled,
-                    microgInstalledLocally = microgInstalled && microgEnabled,
+                    microgInstalledLocally = (xiaomiMicrogInstalled && xiaomiMicrogEnabled) || (userMicrogInstalled && userMicrogEnabled),
+                    microgBundledOffline = bundledOffline,
                     androidAutoInstalled = aaInstalled && aaEnabled,
                 ),
             )
@@ -412,13 +395,13 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun runUnblockFcmAndCorePlay() {
-        runTask("Unfreezing HyperOS Millet/Greezer, waking Core Play & reconnecting FCM…") {
+        runTask("Unfreezing HyperOS Millet, waking Core Play & starting background Watchdog…") {
             setupEngine.unblockHyperOsFcmAndCorePlay()
                 .onSuccess { outcome ->
                     val ver = outcome.verificationReport
                     applyOutcomeFeedback(
                         outcome = outcome,
-                        customSuccess = "Unblocked HyperOS Millet/Greezer & Core Play (${outcome.actionReport.successCount} rules applied · FCM=${if (ver.fcmStatus.connected) "CONNECTED" else ver.fcmStatus.endpointSummary}).",
+                        customSuccess = "Unblocked HyperOS Millet & Core Play (${outcome.actionReport.successCount} rules · FCM=${if (ver.fcmStatus.connected) "CONNECTED" else ver.fcmStatus.endpointSummary}).",
                     )
                 }
                 .onFailure { err ->
@@ -428,10 +411,9 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun runInstallAndConfigureMicrog() {
-        val flavor = _uiState.value.recommendedMicrogFlavor
-        runTask("Downloading & installing official microG (${flavor.name})…") {
-            microgInstaller.downloadAndInstallMicrog(
-                flavor = flavor,
+        runTask("Installing bundled Xiaomi microG (app.revanced.android.gms)…") {
+            microgInstaller.installXiaomiMicrog(
+                preferBundledOffline = true,
                 onStatus = { status -> _uiState.update { it.copy(busyMessage = status) } },
             )
                 .onSuccess { res ->
@@ -441,17 +423,14 @@ class SetupWizardViewModel @Inject constructor(
                         }
                         return@onSuccess
                     }
-                    val targetPkg = if (flavor == MicrogInstallFlavor.FULL_REPLACEMENT_HW) {
-                        "com.google.android.gms"
-                    } else {
-                        XiaomiSetupEngine.MICROG_USER_PKG
-                    }
-                    _uiState.update { it.copy(busyMessage = "Granting microG permissions & Millet exemptions…") }
+                    val targetPkg = res.installedPackages.firstOrNull() ?: MicrogReleaseInstaller.XIAOMI_MICROG_PKG
+                    _uiState.update { it.copy(busyMessage = "Granting Xiaomi microG permissions & Millet exemptions…") }
                     setupEngine.configureMicrogEnvironment(targetPkg)
                         .onSuccess { outcome ->
+                            val srcLabel = if (res.installedFromBundledAsset) "offline bundled" else "GitHub"
                             applyOutcomeFeedback(
                                 outcome = outcome,
-                                customSuccess = "Installed & configured microG ${res.versionTag} (${res.installedPackages.joinToString()}).",
+                                customSuccess = "Installed & configured Xiaomi microG ${res.versionTag} ($srcLabel · $targetPkg).",
                             )
                         }
                         .onFailure { err ->
@@ -459,25 +438,49 @@ class SetupWizardViewModel @Inject constructor(
                         }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "microG download/install failed.") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Xiaomi microG install failed.") }
                 }
         }
     }
 
     fun runDeepAndroidAutoInjection() {
         val carMac = _uiState.value.selectedCarBluetoothMac.takeIf { it.isNotBlank() }
-        runTask("Injecting Android Auto permissions, Role Bypass, CN Overlay & CDM Association…") {
-            setupEngine.injectDeepAndroidAutoProjection(carMac)
+        runTask("Deploying AA Role Overlay, Dependency Stubs, Play Origin, Permissions & Car CDM…") {
+            setupEngine.injectDeepAndroidAutoProjection(
+                carBluetoothMac = carMac,
+                installMissingDependencyStubs = true,
+                onProgressStatus = { status -> _uiState.update { it.copy(busyMessage = status) } },
+            )
                 .onSuccess { outcome ->
                     val ver = outcome.verificationReport
-                    val roleNote = if (ver.isAutomotiveRoleHeld) "Role=GRANTED" else "Role=probed"
+                    val roleNote = if (ver.isAutomotiveRoleHeld) "Role=GRANTED" else "Overlay+CDM applied"
                     applyOutcomeFeedback(
                         outcome = outcome,
-                        customSuccess = "Android Auto configured: ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} perms · Millet=OK · $roleNote.",
+                        customSuccess = "Android Auto configured: ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} perms · Origin=${ver.androidAutoStatus.installerPackageName ?: "ok"} · $roleNote.",
                     )
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(errorMessage = err.message ?: "Android Auto deep setup failed.") }
+                }
+        }
+    }
+
+    fun runUnlockSideloadedCarApps() {
+        val apps = _uiState.value.deepReport?.sideloadedCarAppsToRebind.orEmpty()
+        if (apps.isEmpty()) return
+        runTask("Binding ${apps.size} car app(s) to com.android.vending…") {
+            setupEngine.unlockCarAppsPlayStoreOrigin(apps)
+                .onSuccess { report ->
+                    _uiState.update {
+                        it.copy(
+                            lastActionReport = report,
+                            feedbackMessage = "Unlocked ${report.successCount}/${apps.size} car media/nav app(s) for Android Auto.",
+                        )
+                    }
+                    deepDiagnostics.runFullDiagnostics()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Car app unlock failed.") }
                 }
         }
     }
@@ -507,7 +510,7 @@ class SetupWizardViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             lastActionReport = report,
-                            feedbackMessage = "Reset Android Auto session & refreshed CompanionDevice cache. Re-plug USB cable to car.",
+                            feedbackMessage = "Reset Android Auto session & CompanionDevice cache. Re-plug USB cable to car.",
                         )
                     }
                 }
@@ -536,7 +539,7 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun runVerificationOnly() {
-        runTask("Inspecting HyperOS, Millet/FCM, microG & Android Auto state…") {
+        runTask("Inspecting HyperOS, Millet/FCM, Xiaomi microG & Android Auto state…") {
             deepDiagnostics.runFullDiagnostics()
                 .onSuccess { report ->
                     _uiState.update {
@@ -563,7 +566,7 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun launchMicrogSettings() {
-        runTask("Opening microG Settings…") {
+        runTask("Opening Xiaomi microG Settings…") {
             setupEngine.launchMicrogSettings()
                 .onSuccess { msg -> _uiState.update { it.copy(feedbackMessage = msg) } }
                 .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Could not open microG Settings.") } }

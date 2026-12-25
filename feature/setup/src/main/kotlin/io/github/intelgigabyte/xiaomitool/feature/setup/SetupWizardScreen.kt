@@ -102,7 +102,7 @@ import io.github.intelgigabyte.xiaomitool.core.adb.AdbPairingService
 import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
 import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuPrivilegeBridge
 import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuStatus
-import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogReleaseInstaller
 
 private val Emerald = Color(0xFF10B981)
 private val Amber = Color(0xFFF59E0B)
@@ -258,11 +258,12 @@ fun SetupWizardScreen(
             onOpenMicrogSettings = viewModel::launchMicrogSettings,
         )
 
-        // Step 4: Deep Non-Root Android Auto System Injection (Role Bypass + CDM + CN Overlays + Perms)
+        // Step 4: Deep Non-Root Android Auto System Injection (Role Overlay + Stubs + Play Origin + CDM + Perms)
         Step4DeepAndroidAutoCard(
             state = state,
             onSelectCarMac = viewModel::selectCarBluetoothMac,
             onInjectDeepAa = viewModel::runDeepAndroidAutoInjection,
+            onUnlockCarApps = viewModel::runUnlockSideloadedCarApps,
             onOpenPlayStoreAa = { openAndroidAutoStore(context) },
             onLaunchAa = viewModel::launchAndroidAuto,
             onResetHandshake = viewModel::runResetUsbCarHandshake,
@@ -496,19 +497,20 @@ private fun Step1PrivilegeCard(
                             Text(stringResource(R.string.cc_btn_reverify), maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = onOpenDevOptions,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text(stringResource(R.string.cc_btn_open_dev), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
                             onClick = onDisconnect,
                             enabled = !state.isBusy,
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenDevOptions,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(stringResource(R.string.cc_btn_open_dev), maxLines = 1)
                     }
                 } else {
                     // Built-in Wireless ADB (always available when Shizuku isn't installed/running)
@@ -892,7 +894,6 @@ private fun Step3MicrogCard(
     onOpenMicrogSettings: () -> Unit,
 ) {
     val microgInstalled = state.isMicrogReady
-    val flavor = state.recommendedMicrogFlavor
     val badgeTone = when {
         microgInstalled -> StepBadgeTone.DONE
         state.isPrivilegeConnected -> StepBadgeTone.ACTION
@@ -918,23 +919,35 @@ private fun Step3MicrogCard(
                 tone = badgeTone,
             )
 
+            if (state.localReadiness.microgBundledOffline) {
+                Surface(
+                    color = Emerald.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, Emerald.copy(alpha = 0.35f)),
+                ) {
+                    Text(
+                        text = stringResource(R.string.cc_step3_microg_bundled_badge),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.Bold,
+                        color = Emerald,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
             Text(
-                text = stringResource(
-                    if (flavor == MicrogInstallFlavor.FULL_REPLACEMENT_HW) {
-                        R.string.cc_step3_microg_desc_hw
-                    } else {
-                        R.string.cc_step3_microg_desc_user
-                    },
-                ),
+                text = stringResource(R.string.cc_step3_microg_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             state.deepReport?.let { rep ->
                 if (rep.isMicrogInstalled) {
+                    val activePkg = rep.activeMicrogPackage ?: MicrogReleaseInstaller.XIAOMI_MICROG_PKG
+                    val activeVer = rep.microgStatus.versionName ?: rep.gmsStatus.versionName ?: "installed"
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
                         Text(
-                            text = "microG: v${rep.microgStatus.versionName ?: rep.gmsStatus.versionName ?: "installed"} · Millet=${yn(rep.milletExemptPackages.contains("org.microg.gms"))}",
+                            text = "$activePkg v$activeVer · Millet=${yn(rep.milletExemptPackages.contains(activePkg))}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             modifier = Modifier.padding(12.dp),
                         )
@@ -942,28 +955,28 @@ private fun Step3MicrogCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(
-                    onClick = onInstallMicrog,
+            FilledTonalButton(
+                onClick = onInstallMicrog,
+                enabled = state.isPrivilegeConnected && !state.isBusy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(vertical = 12.dp, horizontal = 14.dp),
+            ) {
+                Icon(Icons.Rounded.InstallMobile, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.cc_step3_btn_install_microg), maxLines = 1)
+            }
+
+            if (microgInstalled) {
+                OutlinedButton(
+                    onClick = onOpenMicrogSettings,
                     enabled = state.isPrivilegeConnected && !state.isBusy,
-                    modifier = Modifier.weight(1.2f),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.cc_step3_btn_install_microg), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (microgInstalled) {
-                    OutlinedButton(
-                        onClick = onOpenMicrogSettings,
-                        enabled = state.isPrivilegeConnected && !state.isBusy,
-                        modifier = Modifier.weight(0.9f),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.cc_step3_btn_open_microg), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    Text(stringResource(R.string.cc_step3_btn_open_microg), maxLines = 1)
                 }
             }
         }
@@ -975,6 +988,7 @@ private fun Step4DeepAndroidAutoCard(
     state: ControlCenterUiState,
     onSelectCarMac: (String) -> Unit,
     onInjectDeepAa: () -> Unit,
+    onUnlockCarApps: () -> Unit,
     onOpenPlayStoreAa: () -> Unit,
     onLaunchAa: () -> Unit,
     onResetHandshake: () -> Unit,
@@ -1039,7 +1053,11 @@ private fun Step4DeepAndroidAutoCard(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "AA v${report.androidAutoStatus.versionName ?: "—"} · Perms=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount} · Millet=${yn(report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG))}",
+                                text = "AA v${report.androidAutoStatus.versionName ?: "—"} · Perms=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount} · Origin=${report.androidAutoStatus.installerPackageName ?: "none"}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            )
+                            Text(
+                                text = "Overlay=${if (report.aaRoleOverlayInstalled) "INSTALLED" else "BUNDLED"} · TTS=${yn(report.speechServicesInstalled)} · Search=${yn(report.googleSearchInstalled)} · Millet=${yn(report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG))}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             )
                             Text(
@@ -1051,6 +1069,31 @@ private fun Step4DeepAndroidAutoCard(
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 color = if (report.isAutomotiveRoleHeld) Emerald else Amber,
                             )
+                        }
+                    }
+
+                    if (report.sideloadedCarAppsToRebind.isNotEmpty()) {
+                        Surface(color = Amber.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.cc_step4_car_apps_hint,
+                                        report.sideloadedCarAppsToRebind.size,
+                                        report.sideloadedCarAppsToRebind.joinToString(", "),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                OutlinedButton(
+                                    onClick = onUnlockCarApps,
+                                    enabled = state.isPrivilegeConnected && !state.isBusy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.DirectionsCar, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.cc_btn_unlock_car_apps))
+                                }
+                            }
                         }
                     }
 

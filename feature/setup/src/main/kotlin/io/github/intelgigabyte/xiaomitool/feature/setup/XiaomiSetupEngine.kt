@@ -1,10 +1,14 @@
 package io.github.intelgigabyte.xiaomitool.feature.setup
 
+import android.content.Context
+import android.os.Build
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbSessionRepository
 import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepAdbDiagnosticsEngine
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepDiagnosticsReport
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DiagnosticsParser
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogReleaseInstaller
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,41 +53,28 @@ data class AutoSetupOutcome(
 )
 
 /**
- * Non-root deep HyperOS China intervention engine executing over Shizuku (`uid=2000` UserService)
- * or Built-in Wireless ADB (`uid=2000`):
- *
- * 1. **HyperOS China FCM & Core Play Unblocker**:
- *    - Unfreezes `com.google.android.gms`, `gsf`, `vending`, `org.microg.gms`, `gearhead`, and `maps`
- *      via Xiaomi's hidden `MILLET_NO_RESTRICT_APP` system setting + `dumpsys greezer IM GMS disable`
- *      + `cmd netpolicy add restrict-background-whitelist <uid>` + Shizuku daemon watchdog + FCM reconnect.
- * 2. **microG Environment Configurator**:
- *    - Grants runtime/location/background/overlay permissions & Millet exemptions to official microG packages.
- * 3. **Deep Non-Root Android Auto System Injection**:
- *    - Runs `cmd role set-bypassing-role-qualification true` (`BYPASS_ROLE_QUALIFICATION` held by `com.android.shell`)
- *      followed by `cmd role add-role-holder --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION ...`,
- *      disables mutable CN restriction overlays (`cmd overlay disable`), associates paired car Bluetooth
- *      via `cmd companiondevice associate`, sets Play Store installer origin, grants all 15+3 permissions,
- *      and unlocks Android 13–17 Restricted Settings.
+ * Non-root deep HyperOS China intervention engine translating `Choultion-Rudas/AARoleFix`,
+ * `sn-00-x/aa4mg`, and `Chokage/MicroG-Xiaomi` (`app.revanced.android.gms`) into Shizuku / Wireless ADB
+ * (`uid=2000`) operations without root.
  */
 @Singleton
 class XiaomiSetupEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val adbSession: AdbSessionRepository,
     private val deepDiagnostics: DeepAdbDiagnosticsEngine,
+    private val microgInstaller: MicrogReleaseInstaller,
 ) {
     /**
-     * Unblocks HyperOS China FCM (`mtalk.google.com:5228`), `PowerKeeper`/`Greezer`/`Millet` cgroup freezing,
-     * and wakes Core Google Services (`gms`, `gsf`, `vending`).
+     * Step 2: Unblocks HyperOS China FCM (`mtalk.google.com:5228`), `PowerKeeper`/`Greezer`/`Millet`
+     * freezing, wakes Core Google Services (`gms`, `gsf`, `vending`), and starts the persistent
+     * `uid=2000` Millet/FCM Watchdog (via Shizuku `UserService` OR standalone Wireless ADB `app_process`).
      */
     suspend fun unblockHyperOsFcmAndCorePlay(): Result<AutoSetupOutcome> = runCatching {
         check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
 
         val steps = buildHyperOsFcmAndCorePlaySteps()
         val actionReport = runBatch(steps)
-
-        // When running under Shizuku, also start the persistent uid=2000 Millet/Greezer Watchdog daemon
-        if (adbSession.activeBackend == PrivilegeBackend.SHIZUKU_BINDER) {
-            adbSession.setShizukuHyperOsFcmGuard(true)
-        }
+        ensureBackgroundMilletWatchdog()
 
         val verificationReport = deepDiagnostics.runFullDiagnostics().getOrThrow()
         AutoSetupOutcome(
@@ -94,10 +85,12 @@ class XiaomiSetupEngine @Inject constructor(
     }
 
     /**
-     * Configures permissions, location access, Millet exemption, and push reconnect for microG
-     * (`org.microg.gms` or `com.google.android.gms` microG `hw` build).
+     * Step 3: Configures permissions, Fused/GNSS location access, battery & Millet exemptions,
+     * and FCM/MCS push socket for Xiaomi microG (`app.revanced.android.gms` or `org.microg.gms`).
      */
-    suspend fun configureMicrogEnvironment(targetPkg: String = MICROG_USER_PKG): Result<AutoSetupOutcome> = runCatching {
+    suspend fun configureMicrogEnvironment(
+        targetPkg: String = MicrogReleaseInstaller.XIAOMI_MICROG_PKG,
+    ): Result<AutoSetupOutcome> = runCatching {
         check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
 
         val milletRaw = adbSession.runShell("settings get system MILLET_NO_RESTRICT_APP").getOrNull()?.stdout.orEmpty()
@@ -107,8 +100,7 @@ class XiaomiSetupEngine @Inject constructor(
         )
 
         val steps = mutableListOf(
-            CommandStepSpec("Pin microG in MILLET_NO_RESTRICT_APP", "settings put system MILLET_NO_RESTRICT_APP '$mergedMillet'"),
-            CommandStepSpec("Disable Greezer GMS freeze", "dumpsys greezer IM GMS disable", optionalOrSystemLocked = true),
+            CommandStepSpec("Pin Xiaomi microG in MILLET_NO_RESTRICT_APP", "settings put system MILLET_NO_RESTRICT_APP '$mergedMillet'"),
             CommandStepSpec("microG Doze whitelist", "dumpsys deviceidle whitelist +$targetPkg"),
             CommandStepSpec("microG RUN_ANY_IN_BACKGROUND", "cmd appops set $targetPkg RUN_ANY_IN_BACKGROUND allow"),
             CommandStepSpec("microG ACCESS_RESTRICTED_SETTINGS", "appops set $targetPkg ACCESS_RESTRICTED_SETTINGS allow", optionalOrSystemLocked = true),
@@ -118,10 +110,11 @@ class XiaomiSetupEngine @Inject constructor(
             CommandStepSpec("microG BACKGROUND_LOCATION", "pm grant $targetPkg android.permission.ACCESS_BACKGROUND_LOCATION", optionalOrSystemLocked = true),
             CommandStepSpec("microG POST_NOTIFICATIONS", "pm grant $targetPkg android.permission.POST_NOTIFICATIONS", optionalOrSystemLocked = true),
             CommandStepSpec("microG READ_PHONE_STATE", "pm grant $targetPkg android.permission.READ_PHONE_STATE", optionalOrSystemLocked = true),
+            CommandStepSpec("microG GET_ACCOUNTS", "pm grant $targetPkg android.permission.GET_ACCOUNTS", optionalOrSystemLocked = true),
             CommandStepSpec("microG BLUETOOTH_CONNECT", "pm grant $targetPkg android.permission.BLUETOOTH_CONNECT", optionalOrSystemLocked = true),
             CommandStepSpec("microG BLUETOOTH_SCAN", "pm grant $targetPkg android.permission.BLUETOOTH_SCAN", optionalOrSystemLocked = true),
-            CommandStepSpec("microG WRITE_SECURE_SETTINGS", "pm grant $targetPkg android.permission.WRITE_SECURE_SETTINGS", optionalOrSystemLocked = true),
-            CommandStepSpec("Wake microG FCM/MCS socket", "am broadcast -a org.microg.gms.gcm.RECONNECT -p $targetPkg", optionalOrSystemLocked = true),
+            CommandStepSpec("Enable High-Accuracy GNSS Mode", "settings put secure location_mode 3", optionalOrSystemLocked = true),
+            CommandStepSpec("Wake microG Push / MCS Socket", "am broadcast -a org.microg.gms.gcm.RECONNECT -p $targetPkg", optionalOrSystemLocked = true),
         )
 
         val pkgDump = adbSession.runShell("dumpsys package $targetPkg").getOrNull()?.stdout.orEmpty()
@@ -136,9 +129,7 @@ class XiaomiSetupEngine @Inject constructor(
         }
 
         val actionReport = runBatch(steps)
-        if (adbSession.activeBackend == PrivilegeBackend.SHIZUKU_BINDER) {
-            adbSession.setShizukuHyperOsFcmGuard(true)
-        }
+        ensureBackgroundMilletWatchdog()
         val verificationReport = deepDiagnostics.runFullDiagnostics().getOrThrow()
         AutoSetupOutcome(
             actionReport = actionReport,
@@ -148,38 +139,196 @@ class XiaomiSetupEngine @Inject constructor(
     }
 
     /**
-     * Deep non-root Android Auto system intervention via Shizuku / Wireless ADB (`uid=2000`):
-     * - Unblocks FCM/Millet/Greezer
-     * - Sets Play Store installer origin (`com.android.vending`)
-     * - Grants all 15 runtime + 3 development permissions & HyperOS background/Restricted Settings rules
-     * - Executes `cmd role set-bypassing-role-qualification true` + `SYSTEM_AUTOMOTIVE_PROJECTION` role grant
-     * - Disables any mutable China GMS restriction overlays (`cmd overlay disable`)
-     * - Associates paired Car Bluetooth MAC with `CompanionDeviceManager` automotive projection profile
+     * Step 4: Non-root translation of `AARoleFix` + `aa4mg` over Shizuku / Wireless ADB (`uid=2000`):
+     * 1. Installs & enables bundled `xiaomitool-aa-role-overlay.apk` (`AARoleFix` / `AndroidAutoOverlay` RRO).
+     * 2. Installs bundled `xiaomitool-tts-stub.apk` / `xiaomitool-velvet-stub.apk` if the phone is missing
+     *    Google Speech Services or Google Search (`aa4mg` dependency stubs).
+     * 3. Re-binds sideloaded Android Auto & Google Maps to `installer=com.android.vending` via in-place
+     *    `pm install -r -d -i com.android.vending <on_device_apk_paths>` (zero `set-installer` `SecurityException`!).
+     * 4. Grants all 15 runtime + 3 development permissions, unlocks `ACCESS_RESTRICTED_SETTINGS`,
+     *    enables `NotificationListenerService`, runs `cmd role set-bypassing-role-qualification true` +
+     *    `SYSTEM_AUTOMOTIVE_PROJECTION`, disables mutable CN overlays, and associates Car Bluetooth CDM.
      */
-    suspend fun injectDeepAndroidAutoProjection(carBluetoothMac: String? = null): Result<AutoSetupOutcome> = runCatching {
+    suspend fun injectDeepAndroidAutoProjection(
+        carBluetoothMac: String? = null,
+        installMissingDependencyStubs: Boolean = true,
+        onProgressStatus: (String) -> Unit = {},
+    ): Result<AutoSetupOutcome> = runCatching {
         check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
 
-        val aaPath = adbSession.runShell("pm path $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
-        val aaInstalled = aaPath.contains("package:")
+        val aaPathOut = adbSession.runShell("pm path $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
+        val aaInstalled = aaPathOut.contains("package:")
         check(aaInstalled) {
             "Android Auto ($ANDROID_AUTO_PKG) is not installed yet. Install it from Google Play or the APK installer first."
         }
 
+        val preResults = mutableListOf<CommandItemResult>()
+
+        // A. Install & activate bundled clean-room AARoleFix / aa4mg Automotive RRO Overlay
+        if (microgInstaller.isAutomotiveOverlayBundled()) {
+            onProgressStatus("Installing bundled Automotive Role Overlay (AARoleFix non-root RRO)…")
+            val ovRes = microgInstaller.installBundledHelperApk(
+                assetPath = MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY,
+                onStatus = onProgressStatus,
+            )
+            ovRes.onSuccess { out ->
+                preResults.add(
+                    CommandItemResult(
+                        label = "Install Bundled AA Role Overlay (${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG})",
+                        command = "install bundled ${MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY}",
+                        status = if (out.requiresInstallViaUsbToggle) CommandItemStatus.SYSTEM_RESTRICTED else CommandItemStatus.SUCCESS,
+                        detail = if (out.requiresInstallViaUsbToggle) "Needs Install via USB toggle" else "Installed",
+                    ),
+                )
+            }.onFailure { err ->
+                preResults.add(
+                    CommandItemResult(
+                        label = "Install Bundled AA Role Overlay",
+                        command = "install bundled ${MicrogReleaseInstaller.ASSET_AA_ROLE_OVERLAY}",
+                        status = CommandItemStatus.SYSTEM_RESTRICTED,
+                        detail = err.message ?: "Skipped",
+                    ),
+                )
+            }
+        }
+
+        // B. Check & install aa4mg dependency stubs ONLY if real Google TTS / Google App are missing
+        if (installMissingDependencyStubs) {
+            val ttsExists = adbSession.runShell("pm path $GOOGLE_TTS_PKG").getOrNull()?.stdout.orEmpty().contains("package:")
+            if (!ttsExists) {
+                onProgressStatus("Google Speech Services missing -> installing bundled TTS dependency stub…")
+                microgInstaller.installBundledHelperApk(MicrogReleaseInstaller.ASSET_TTS_STUB, onProgressStatus)
+                    .onSuccess {
+                        preResults.add(
+                            CommandItemResult(
+                                label = "Install aa4mg Speech Dependency Stub ($GOOGLE_TTS_PKG)",
+                                command = "install bundled ${MicrogReleaseInstaller.ASSET_TTS_STUB}",
+                                status = CommandItemStatus.SUCCESS,
+                                detail = "Installed clean-room stub",
+                            ),
+                        )
+                    }
+            }
+
+            val searchExists = adbSession.runShell("pm path $GOOGLE_SEARCH_PKG").getOrNull()?.stdout.orEmpty().contains("package:")
+            if (!searchExists) {
+                onProgressStatus("Google Search missing -> installing bundled Search dependency stub…")
+                microgInstaller.installBundledHelperApk(MicrogReleaseInstaller.ASSET_VELVET_STUB, onProgressStatus)
+                    .onSuccess {
+                        preResults.add(
+                            CommandItemResult(
+                                label = "Install aa4mg Search Dependency Stub ($GOOGLE_SEARCH_PKG)",
+                                command = "install bundled ${MicrogReleaseInstaller.ASSET_VELVET_STUB}",
+                                status = CommandItemStatus.SUCCESS,
+                                detail = "Installed clean-room stub",
+                            ),
+                        )
+                    }
+            }
+        }
+
+        // C. Re-bind Android Auto & Google Maps to installer=com.android.vending via in-place session install
+        // (Avoids SecurityException thrown by `pm set-installer` on Screenshots 2 & 3!)
+        onProgressStatus("Verifying Google Play installer origin for Android Auto & Maps…")
+        preResults.add(rebindPackageToPlayStoreOrigin(ANDROID_AUTO_PKG, "Bind Android Auto installer=com.android.vending"))
+        val mapsInstalled = adbSession.runShell("pm path $GOOGLE_MAPS_PKG").getOrNull()?.stdout.orEmpty().contains("package:")
+        if (mapsInstalled) {
+            preResults.add(rebindPackageToPlayStoreOrigin(GOOGLE_MAPS_PKG, "Bind Google Maps installer=com.android.vending"))
+        }
+
+        onProgressStatus("Applying permissions, HyperOS Millet rules, Role Bypass & Car CDM…")
         val steps = mutableListOf<CommandStepSpec>()
         steps.addAll(buildHyperOsFcmAndCorePlaySteps())
         steps.addAll(buildDeepAndroidAutoSteps(carBluetoothMac))
 
-        val actionReport = runBatch(steps)
-        if (adbSession.activeBackend == PrivilegeBackend.SHIZUKU_BINDER) {
-            adbSession.setShizukuHyperOsFcmGuard(true)
-        }
+        val batch = runBatch(steps)
+        ensureBackgroundMilletWatchdog()
+
+        val combinedReport = BatchActionReport(
+            results = preResults + batch.results,
+            requiresSecuritySettings = batch.requiresSecuritySettings,
+        )
         val verificationReport = deepDiagnostics.runFullDiagnostics().getOrThrow()
 
         AutoSetupOutcome(
-            actionReport = actionReport,
+            actionReport = combinedReport,
             verificationReport = verificationReport,
             androidAutoInstalled = true,
         )
+    }
+
+    /**
+     * Non-root equivalent of `aa4mg` / `KingInstaller` for 3rd-party Android Auto apps (VietMap,
+     * Fermata, Navitel, Zing MP3, Spotify, Waze, etc.): re-installs their existing on-device APKs
+     * in-place with `-r -d -i com.android.vending` so Android Auto's Play-check recognizes them!
+     */
+    suspend fun unlockCarAppsPlayStoreOrigin(packages: List<String>): Result<BatchActionReport> = runCatching {
+        check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
+        val results = packages.map { pkg ->
+            rebindPackageToPlayStoreOrigin(pkg, "Unlock $pkg for Android Auto (com.android.vending)")
+        }
+        BatchActionReport(results = results, requiresSecuritySettings = false)
+    }
+
+    /**
+     * Re-binds an already-installed package to `installerPackageName=com.android.vending` without
+     * `pm set-installer` `SecurityException`, by checking `dumpsys package` first and using
+     * `pm install -r -d -i com.android.vending <all_on_device_apk_paths>` only when needed.
+     */
+    private suspend fun rebindPackageToPlayStoreOrigin(pkg: String, label: String): CommandItemResult {
+        val dump = adbSession.runShell("dumpsys package $pkg").getOrNull()?.stdout.orEmpty()
+        val parsed = DiagnosticsParser.parseGmsDumpsys(dump)
+        if (parsed.installerPackageName == "com.android.vending") {
+            return CommandItemResult(
+                label = label,
+                command = "verify installerPackageName ($pkg)",
+                status = CommandItemStatus.SUCCESS,
+                detail = "Already bound to com.android.vending",
+            )
+        }
+
+        val pmPathOut = adbSession.runShell("pm path $pkg").getOrNull()?.stdout.orEmpty()
+        val apkPaths = DiagnosticsParser.parsePmPaths(pmPathOut)
+        if (apkPaths.isEmpty()) {
+            return CommandItemResult(
+                label = label,
+                command = "pm path $pkg",
+                status = CommandItemStatus.SYSTEM_RESTRICTED,
+                detail = "Package path not found",
+            )
+        }
+
+        val quotedPaths = apkPaths.joinToString(" ") { "'$it'" }
+        val installCmd = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            "pm install -r -d --bypass-low-target-sdk-block -i com.android.vending $quotedPaths"
+        } else {
+            "pm install -r -d -i com.android.vending $quotedPaths"
+        }
+
+        val res = adbSession.runShell(installCmd, timeoutMs = 60_000L).getOrNull()
+        val out = res?.stdout?.ifBlank { res.stderr }?.trim().orEmpty()
+        val ok = res != null && res.isSuccess && out.contains("Success", ignoreCase = true)
+        return CommandItemResult(
+            label = label,
+            command = "pm install -r -d -i com.android.vending ($pkg)",
+            status = if (ok) CommandItemStatus.SUCCESS else CommandItemStatus.SYSTEM_RESTRICTED,
+            detail = if (ok) "Bound to com.android.vending" else out.ifBlank { "Skipped" }.take(200),
+        )
+    }
+
+    private suspend fun ensureBackgroundMilletWatchdog() {
+        if (adbSession.activeBackend == PrivilegeBackend.SHIZUKU_BINDER) {
+            adbSession.setShizukuHyperOsFcmGuard(true)
+        } else {
+            // Launch standalone uid=2000 app_process Millet Watchdog daemon over Wireless ADB!
+            val appPkg = context.packageName
+            val startCmd = "APK_PATH=\$(pm path $appPkg | head -n 1 | cut -d: -f2); " +
+                "if [ -n \"\$APK_PATH\" ]; then " +
+                "CLASSPATH=\"\$APK_PATH\" nohup app_process /system/bin --nice-name=xt_millet_daemon " +
+                "io.github.intelgigabyte.xiaomitool.core.server.XiaomiToolStandaloneDaemon >/dev/null 2>&1 & " +
+                "fi"
+            adbSession.runShell(startCmd)
+        }
     }
 
     suspend fun cleanDualAppsConflictUser999(): Result<BatchActionReport> = runCatching {
@@ -204,7 +353,7 @@ class XiaomiSetupEngine @Inject constructor(
         val steps = listOf(
             CommandStepSpec("Force-stop stuck Android Auto session", "am force-stop $ANDROID_AUTO_PKG"),
             CommandStepSpec(
-                "Clear CompanionDevice cache",
+                "Refresh CompanionDevice associations",
                 "cmd companiondevice refresh-cache",
                 optionalOrSystemLocked = true,
             ),
@@ -221,50 +370,67 @@ class XiaomiSetupEngine @Inject constructor(
         val milletRaw = adbSession.runShell("settings get system MILLET_NO_RESTRICT_APP").getOrNull()?.stdout.orEmpty()
         val mergedMillet = DiagnosticsParser.mergeMilletNoRestrictList(milletRaw, MILLET_PROTECTED_PACKAGES)
 
+        // Note: `cmd package unhide` is intentionally omitted because Android 14–17 PermissionEnforcer
+        // throws SecurityException for uid=2000, while `pm enable` + `install-existing --user 0` succeeds cleanly.
         val steps = mutableListOf(
             CommandStepSpec("Enable GMS", "pm enable com.google.android.gms"),
             CommandStepSpec("Install-existing GMS (user 0)", "cmd package install-existing --user 0 com.google.android.gms"),
-            CommandStepSpec("Unhide GMS (user 0)", "cmd package unhide --user 0 com.google.android.gms", optionalOrSystemLocked = true),
             CommandStepSpec("Enable GSF", "pm enable com.google.android.gsf", optionalOrSystemLocked = true),
             CommandStepSpec("Install-existing GSF (user 0)", "cmd package install-existing --user 0 com.google.android.gsf", optionalOrSystemLocked = true),
             CommandStepSpec("Enable Google Play Store", "pm enable com.android.vending", optionalOrSystemLocked = true),
             CommandStepSpec("Install-existing Play Store (user 0)", "cmd package install-existing --user 0 com.android.vending", optionalOrSystemLocked = true),
-            // Decisive HyperOS China Millet & Greezer unfreeze
             CommandStepSpec(
-                label = "HyperOS MILLET_NO_RESTRICT_APP (GMS + AA + Maps)",
+                label = "HyperOS MILLET_NO_RESTRICT_APP (GMS + microG + AA + Maps)",
                 command = "settings put system MILLET_NO_RESTRICT_APP '$mergedMillet'",
-            ),
-            CommandStepSpec(
-                label = "Disable HyperOS Greezer China GMS Freeze",
-                command = "dumpsys greezer IM GMS disable",
-                optionalOrSystemLocked = true,
-            ),
-            CommandStepSpec("GMS Doze whitelist", "dumpsys deviceidle whitelist +com.google.android.gms"),
-            CommandStepSpec("Play Store Doze whitelist", "dumpsys deviceidle whitelist +com.android.vending", optionalOrSystemLocked = true),
-            CommandStepSpec("GMS RUN_ANY_IN_BACKGROUND", "cmd appops set com.google.android.gms RUN_ANY_IN_BACKGROUND allow"),
-            CommandStepSpec(
-                label = "GMS MIUI Autostart (op 10008)",
-                command = "cmd appops set com.google.android.gms 10008 allow",
-                optionalOrSystemLocked = true,
-            ),
-            CommandStepSpec(
-                label = "GMS ACCESS_FINE_LOCATION",
-                command = "pm grant com.google.android.gms android.permission.ACCESS_FINE_LOCATION",
-                optionalOrSystemLocked = true,
-            ),
-            CommandStepSpec(
-                label = "GMS ACCESS_BACKGROUND_LOCATION",
-                command = "pm grant com.google.android.gms android.permission.ACCESS_BACKGROUND_LOCATION",
-                optionalOrSystemLocked = true,
-            ),
-            CommandStepSpec(
-                label = "Reconnect FCM Push Socket (port 5228)",
-                command = "am broadcast -a com.google.android.intent.action.GCM_RECONNECT",
-                optionalOrSystemLocked = true,
             ),
         )
 
-        // Exempt GMS UID from Data Saver / Xiaomi background socket restriction
+        // Only poke `dumpsys greezer IM GMS disable` when Greezer actually exposes mGmsLimitEnabled=true!
+        // Fixes Screenshot 2 `Transaction failed on small parcel` on HyperOS builds without Greezer GMS limit.
+        val greezerProbe = adbSession.runShell("dumpsys greezer", timeoutMs = 5_000L).getOrNull()?.stdout.orEmpty()
+        if (DiagnosticsParser.parseGreezerGmsLimitEnabled(greezerProbe) == true) {
+            steps.add(
+                CommandStepSpec(
+                    label = "Disable HyperOS Greezer China GMS Freeze",
+                    command = "dumpsys greezer IM GMS disable",
+                    optionalOrSystemLocked = true,
+                ),
+            )
+        }
+
+        steps.addAll(
+            listOf(
+                CommandStepSpec("GMS Doze whitelist", "dumpsys deviceidle whitelist +com.google.android.gms"),
+                CommandStepSpec("Play Store Doze whitelist", "dumpsys deviceidle whitelist +com.android.vending", optionalOrSystemLocked = true),
+                CommandStepSpec("GMS RUN_ANY_IN_BACKGROUND", "cmd appops set com.google.android.gms RUN_ANY_IN_BACKGROUND allow"),
+                CommandStepSpec(
+                    label = "GMS MIUI Autostart (op 10008)",
+                    command = "cmd appops set com.google.android.gms 10008 allow",
+                    optionalOrSystemLocked = true,
+                ),
+                CommandStepSpec(
+                    label = "GMS ACCESS_FINE_LOCATION",
+                    command = "pm grant com.google.android.gms android.permission.ACCESS_FINE_LOCATION",
+                    optionalOrSystemLocked = true,
+                ),
+                CommandStepSpec(
+                    label = "GMS ACCESS_BACKGROUND_LOCATION",
+                    command = "pm grant com.google.android.gms android.permission.ACCESS_BACKGROUND_LOCATION",
+                    optionalOrSystemLocked = true,
+                ),
+                CommandStepSpec(
+                    label = "Enable High-Accuracy GNSS Location",
+                    command = "settings put secure location_mode 3",
+                    optionalOrSystemLocked = true,
+                ),
+                CommandStepSpec(
+                    label = "Reconnect FCM Push Socket (port 5228)",
+                    command = "am broadcast -a com.google.android.intent.action.GCM_RECONNECT",
+                    optionalOrSystemLocked = true,
+                ),
+            ),
+        )
+
         val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
         DiagnosticsParser.parsePackageUid(gmsDump)?.let { gmsUid ->
             steps.add(
@@ -282,34 +448,18 @@ class XiaomiSetupEngine @Inject constructor(
     private suspend fun buildDeepAndroidAutoSteps(carBluetoothMac: String?): List<CommandStepSpec> {
         val steps = mutableListOf<CommandStepSpec>()
 
-        // 1. Mark Android Auto & Google Maps as installed from Google Play Store (`com.android.vending`)
-        steps.add(
-            CommandStepSpec(
-                label = "Set Android Auto installer=com.android.vending",
-                command = "pm set-installer $ANDROID_AUTO_PKG com.android.vending",
-                optionalOrSystemLocked = true,
-            ),
-        )
-        steps.add(
-            CommandStepSpec(
-                label = "Set Google Maps installer=com.android.vending",
-                command = "pm set-installer $GOOGLE_MAPS_PKG com.android.vending",
-                optionalOrSystemLocked = true,
-            ),
-        )
-
-        // 2. Grant all 15 runtime permissions
+        // 1. Grant all 15 runtime permissions
         DANGEROUS_AA_PERMISSIONS.forEach { perm ->
             val shortName = perm.substringAfterLast('.')
             steps.add(CommandStepSpec("AA Grant $shortName", "pm grant $ANDROID_AUTO_PKG $perm"))
         }
 
-        // 3. Grant development-flagged permissions allowed for uid=2000
+        // 2. Grant development-flagged permissions allowed for uid=2000
         steps.add(CommandStepSpec("AA WRITE_SECURE_SETTINGS", "pm grant $ANDROID_AUTO_PKG android.permission.WRITE_SECURE_SETTINGS"))
         steps.add(CommandStepSpec("AA DUMP", "pm grant $ANDROID_AUTO_PKG android.permission.DUMP"))
         steps.add(CommandStepSpec("AA READ_LOGS", "pm grant $ANDROID_AUTO_PKG android.permission.READ_LOGS"))
 
-        // 4. Special AppOps & Android 13–17 Restricted Settings unlock
+        // 3. Special AppOps & Android 13–17 Restricted Settings unlock
         steps.add(
             CommandStepSpec(
                 label = "AA ACCESS_RESTRICTED_SETTINGS",
@@ -329,7 +479,7 @@ class XiaomiSetupEngine @Inject constructor(
             ),
         )
 
-        // 5. Battery whitelist, network policy, DND & MIUI Autostart
+        // 4. Battery whitelist, network policy, DND & MIUI Autostart
         steps.add(CommandStepSpec("AA Doze whitelist", "dumpsys deviceidle whitelist +$ANDROID_AUTO_PKG"))
         val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
         DiagnosticsParser.parsePackageUid(aaDump)?.let { aaUid ->
@@ -356,13 +506,28 @@ class XiaomiSetupEngine @Inject constructor(
             ),
         )
 
-        // 6. Dynamic NotificationListener component grant
+        // 5. Dynamic NotificationListener component grant (runtime equivalent of AARoleFix config_defaultListenerAccessPackages)
         val listenerComp = discoverNotificationListener(aaDump, ANDROID_AUTO_PKG)
         if (listenerComp != null) {
             steps.add(CommandStepSpec("AA Notification Listener", "cmd notification allow_listener $listenerComp"))
         }
 
-        // 7. Disable any mutable China GMS restriction overlays (`CHANGE_OVERLAY_PACKAGES` held by uid=2000)
+        // 6. Enable our bundled Automotive Role Overlay & disable mutable China GMS restriction overlays
+        steps.add(
+            CommandStepSpec(
+                label = "Enable XiaomiTool Automotive RRO Overlay",
+                command = "cmd overlay enable --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG}",
+                optionalOrSystemLocked = true,
+            ),
+        )
+        steps.add(
+            CommandStepSpec(
+                label = "Set Automotive RRO Overlay Highest Priority",
+                command = "cmd overlay set-priority --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG} highest",
+                optionalOrSystemLocked = true,
+            ),
+        )
+
         val overlayOut = adbSession.runShell("cmd overlay list").getOrNull()?.stdout.orEmpty()
         val cnOverlays = DiagnosticsParser.parseCnOverlays(overlayOut)
         cnOverlays.mutableOverlays.forEach { overlayPkg ->
@@ -375,7 +540,7 @@ class XiaomiSetupEngine @Inject constructor(
             )
         }
 
-        // 8. Shell Role Qualification Bypass (`BYPASS_ROLE_QUALIFICATION` + `MANAGE_ROLE_HOLDERS` held by com.android.shell)
+        // 7. Shell Role Qualification Bypass (`BYPASS_ROLE_QUALIFICATION` + `MANAGE_ROLE_HOLDERS`)
         steps.add(
             CommandStepSpec(
                 label = "Enable Role Qualification Bypass (uid=2000)",
@@ -391,7 +556,7 @@ class XiaomiSetupEngine @Inject constructor(
             ),
         )
 
-        // 9. CompanionDeviceManager Automotive Projection Association (`MANAGE_COMPANION_DEVICES` held by com.android.shell)
+        // 8. CompanionDeviceManager Automotive Projection Association
         val cleanMac = carBluetoothMac?.trim()?.uppercase().orEmpty()
         if (MAC_ADDRESS_REGEX.matches(cleanMac)) {
             steps.add(
@@ -443,19 +608,25 @@ class XiaomiSetupEngine @Inject constructor(
 
     suspend fun launchMicrogSettings(): Result<String> = runCatching {
         check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
+        val xiaomiPath = adbSession.runShell("pm path ${MicrogReleaseInstaller.XIAOMI_MICROG_PKG}").getOrNull()?.stdout.orEmpty()
         val userPath = adbSession.runShell("pm path $MICROG_USER_PKG").getOrNull()?.stdout.orEmpty()
-        val pkg = if (userPath.contains("package:")) MICROG_USER_PKG else "com.google.android.gms"
+        val pkg = when {
+            xiaomiPath.contains("package:") -> MicrogReleaseInstaller.XIAOMI_MICROG_PKG
+            userPath.contains("package:") -> MICROG_USER_PKG
+            else -> error("Xiaomi microG is not installed yet.")
+        }
+
         val res = adbSession.runShell("cmd package resolve-activity --brief $pkg").getOrNull()?.stdout.orEmpty()
         val comp = res.lineSequence().lastOrNull { it.contains("/") }?.trim()
         if (!comp.isNullOrBlank()) {
             val start = adbSession.runShell("am start -n $comp").getOrNull()
             if (start != null && start.isSuccess && !start.stdout.contains("Error", ignoreCase = true)) {
-                return@runCatching "Opened microG Settings."
+                return@runCatching "Opened Xiaomi microG Settings ($pkg)."
             }
         }
         val settingsAct = adbSession.runShell("am start -n $pkg/org.microg.gms.ui.SettingsActivity").getOrNull()
         if (settingsAct != null && settingsAct.isSuccess && !settingsAct.stdout.contains("Error", ignoreCase = true)) {
-            return@runCatching "Opened microG Settings."
+            return@runCatching "Opened Xiaomi microG Settings ($pkg)."
         }
         error("Could not launch microG Settings ($pkg).")
     }
@@ -465,7 +636,15 @@ class XiaomiSetupEngine @Inject constructor(
         if (adbSession.activeBackend == PrivilegeBackend.SHIZUKU_BINDER) {
             adbSession.setShizukuHyperOsFcmGuard(false)
         }
+        val appPkg = context.packageName
+        val stopDaemonCmd = "APK_PATH=\$(pm path $appPkg | head -n 1 | cut -d: -f2); " +
+            "if [ -n \"\$APK_PATH\" ]; then " +
+            "CLASSPATH=\"\$APK_PATH\" app_process /system/bin " +
+            "io.github.intelgigabyte.xiaomitool.core.server.XiaomiToolStandaloneDaemon --stop >/dev/null 2>&1; " +
+            "fi"
         val steps = listOf(
+            CommandStepSpec("Stop Standalone Millet Daemon", stopDaemonCmd, optionalOrSystemLocked = true),
+            CommandStepSpec("Disable Automotive RRO Overlay", "cmd overlay disable --user 0 ${DiagnosticsParser.CUSTOM_AA_OVERLAY_PKG}", optionalOrSystemLocked = true),
             CommandStepSpec("Disable Role Qualification Bypass", "cmd role set-bypassing-role-qualification false", optionalOrSystemLocked = true),
             CommandStepSpec("Remove AA Doze whitelist", "dumpsys deviceidle whitelist -$ANDROID_AUTO_PKG", optionalOrSystemLocked = true),
             CommandStepSpec("Reset AA background op", "cmd appops set $ANDROID_AUTO_PKG RUN_ANY_IN_BACKGROUND default", optionalOrSystemLocked = true),
@@ -490,12 +669,17 @@ class XiaomiSetupEngine @Inject constructor(
         for (spec in steps) {
             val res = adbSession.runShell(spec.command)
             if (res.isFailure) {
+                val fallbackStatus = if (spec.optionalOrSystemLocked) {
+                    CommandItemStatus.SYSTEM_RESTRICTED
+                } else {
+                    CommandItemStatus.FAILED
+                }
                 results.add(
                     CommandItemResult(
                         label = spec.label,
                         command = spec.command,
-                        status = CommandItemStatus.FAILED,
-                        detail = res.exceptionOrNull()?.message ?: "Execution error",
+                        status = fallbackStatus,
+                        detail = res.exceptionOrNull()?.message ?: "Execution skipped",
                     ),
                 )
                 continue
@@ -510,14 +694,16 @@ class XiaomiSetupEngine @Inject constructor(
                 out.contains("Unknown operation", ignoreCase = true) ||
                 out.contains("Neither user 2000", ignoreCase = true) ||
                 out.contains("systemOnly", ignoreCase = true) ||
-                out.contains("fixed by system", ignoreCase = true)
+                out.contains("fixed by system", ignoreCase = true) ||
+                out.contains("commit failed", ignoreCase = true) ||
+                out.contains("Transaction failed", ignoreCase = true)
 
             val status = when {
                 shell.isXiaomiSecuritySettingsBlocked -> {
                     securityBlockedAny = true
                     CommandItemStatus.BLOCKED_SECURITY_SETTINGS
                 }
-                shell.isSuccess && !out.contains("Exception", ignoreCase = true) && !out.contains("Error:", ignoreCase = true) && !out.contains("Failure:", ignoreCase = true) -> {
+                shell.isSuccess && !out.contains("Exception", ignoreCase = true) && !out.contains("Error:", ignoreCase = true) && !out.contains("Failure:", ignoreCase = true) && !out.contains("Transaction failed", ignoreCase = true) -> {
                     CommandItemStatus.SUCCESS
                 }
                 isRoleOrPrivOrOptionalBlocked || spec.optionalOrSystemLocked -> {
@@ -545,6 +731,8 @@ class XiaomiSetupEngine @Inject constructor(
     companion object {
         const val ANDROID_AUTO_PKG = "com.google.android.projection.gearhead"
         const val GOOGLE_MAPS_PKG = "com.google.android.apps.maps"
+        const val GOOGLE_TTS_PKG = "com.google.android.tts"
+        const val GOOGLE_SEARCH_PKG = "com.google.android.googlequicksearchbox"
         const val MICROG_USER_PKG = "org.microg.gms"
         const val CARWITH_PKG = "com.miui.carlink"
 
@@ -556,6 +744,7 @@ class XiaomiSetupEngine @Inject constructor(
             "com.android.vending",
             ANDROID_AUTO_PKG,
             GOOGLE_MAPS_PKG,
+            MicrogReleaseInstaller.XIAOMI_MICROG_PKG,
             MICROG_USER_PKG,
         )
 

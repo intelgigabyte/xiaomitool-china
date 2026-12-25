@@ -54,17 +54,19 @@
     <string name="cc_badge_fcm_unblocked">UNBLOCKED</string>
     <string name="cc_badge_fcm_frozen">THROTTLED</string>
 
-    <string name="cc_step3_microg_title">microG Alternative (microg/GmsCore)</string>
-    <string name="cc_step3_microg_desc_user">Downloads &amp; installs official microG Services (org.microg.gms user flavor) via Shizuku/ADB alongside stock China GMS to provide independent uncensored FCM Push (McsService) and Location modules.</string>
-    <string name="cc_step3_microg_desc_hw">No Google-locked GMS stub detected: downloads &amp; installs full microG GmsCore + Companion (PlayGearheadService) directly via Shizuku/ADB.</string>
-    <string name="cc_step3_btn_install_microg">Download &amp; Configure microG</string>
-    <string name="cc_step3_btn_open_microg">microG Settings</string>
+    <string name="cc_step3_microg_title">Bundled Xiaomi microG (Offline)</string>
+    <string name="cc_step3_microg_bundled_badge">BUNDLED OFFLINE · 0 UID CONFLICT</string>
+    <string name="cc_step3_microg_desc">Installs the embedded Xiaomi-compatible microG Services (app.revanced.android.gms) directly from this APK via Shizuku/ADB — works 100% offline with zero INSTALL_FAILED_UID_CHANGED conflict alongside HyperOS China GMS.</string>
+    <string name="cc_step3_btn_install_microg">Install Bundled Xiaomi microG</string>
+    <string name="cc_step3_btn_open_microg">Open Xiaomi microG Settings</string>
     <string name="cc_badge_microg_installed">ACTIVE</string>
-    <string name="cc_badge_microg_optional">OPTIONAL</string>
+    <string name="cc_badge_microg_optional">READY</string>
 
     <string name="cc_step4_aa_title">Deep Android Auto System Injection</string>
     <string name="cc_step4_install_first_desc">Android Auto is not installed yet. Unlock Core Play in Step 2, install Android Auto from Google Play (or use the APK/APKM installer below), then return here for deep system injection.</string>
-    <string name="cc_step4_deep_desc">Executes non-root uid=2000 interventions: Role Qualification Bypass + SYSTEM_AUTOMOTIVE_PROJECTION role grant, mutable CN overlay disable, CompanionDevice car Bluetooth association, Play Store installer binding, all 15+3 permissions, and Millet freeze exemption.</string>
+    <string name="cc_step4_deep_desc">Deploys our embedded Automotive RRO Overlay &amp; TTS/Search dependency stubs, re-binds Play Store origin (pm install -r -d -i com.android.vending), executes Role Qualification Bypass + CompanionDevice car Bluetooth binding, and grants all 15+3 permissions.</string>
+    <string name="cc_step4_car_apps_hint">Detected %1$d sideloaded car media/nav app(s) (%2$s) without Play Store origin — unlock them so Android Auto displays them on your car screen.</string>
+    <string name="cc_btn_unlock_car_apps">Unlock Car Apps (Play Store Origin)</string>
     <string name="cc_car_bt_pick_label">Car Bluetooth for CompanionDevice Projection:</string>
     <string name="cc_step4_dual_apps_warn">Dual Apps (User 999) has a cloned Google Maps/Android Auto instance that hijacks USB AOA car handshakes.</string>
     <string name="cc_btn_clean_dual_apps">Clean User 999 Dual-Apps Conflict</string>

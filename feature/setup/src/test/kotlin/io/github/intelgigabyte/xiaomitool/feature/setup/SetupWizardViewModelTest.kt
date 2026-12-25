@@ -2,7 +2,6 @@ package io.github.intelgigabyte.xiaomitool.feature.setup
 
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
 import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
-import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,11 +9,12 @@ import org.junit.Test
 
 class SetupWizardViewModelTest {
     @Test
-    fun controlCenterStateSupportsBothShizukuAndWirelessAdbBackends() {
+    fun controlCenterStateSupportsBundledXiaomiMicrogAndBothPrivilegeBackends() {
         val state = ControlCenterUiState()
         assertFalse(state.isPrivilegeConnected)
         assertFalse(state.isShizukuActive)
         assertFalse(state.hasVerifiedReport)
+        assertFalse(state.isMicrogReady)
 
         val shizukuReady = state.copy(
             adbState = AdbConnectionState.Connected(
@@ -31,18 +31,16 @@ class SetupWizardViewModelTest {
                 usbDebuggingEnabled = true,
                 wirelessDebuggingEnabled = true,
                 gmsInstalledLocally = true,
+                microgInstalledLocally = true,
+                microgBundledOffline = true,
                 androidAutoInstalled = true,
             ),
         )
         assertTrue(shizukuReady.isPrivilegeConnected)
         assertTrue(shizukuReady.isShizukuActive)
         assertTrue(shizukuReady.isAndroidAutoInstalled)
-        assertEquals(MicrogInstallFlavor.USER_SIDE_BY_SIDE, shizukuReady.recommendedMicrogFlavor)
-
-        val noFactoryGms = state.copy(
-            localReadiness = LocalReadiness(gmsInstalledLocally = false),
-        )
-        assertEquals(MicrogInstallFlavor.FULL_REPLACEMENT_HW, noFactoryGms.recommendedMicrogFlavor)
+        assertTrue(shizukuReady.isMicrogReady)
+        assertTrue(shizukuReady.localReadiness.microgBundledOffline)
     }
 
     @Test

@@ -54,17 +54,19 @@
     <string name="cc_badge_fcm_unblocked">ĐÃ MỞ KHÓA</string>
     <string name="cc_badge_fcm_frozen">ĐANG BỊ CHẶN</string>
 
-    <string name="cc_step3_microg_title">Giải pháp thay thế microG (microg/GmsCore)</string>
-    <string name="cc_step3_microg_desc_user">Tải &amp; cài đặt microG Services chính chủ (org.microg.gms bản user) qua Shizuku/ADB chạy song song với GMS nội địa, cung cấp kênh đẩy FCM (McsService) và định vị độc lập không bị chặn.</string>
-    <string name="cc_step3_microg_desc_hw">Máy chưa khóa cứng stub GMS: tải &amp; cài trọn bộ microG GmsCore + Companion (có PlayGearheadService) trực tiếp qua Shizuku/ADB.</string>
-    <string name="cc_step3_btn_install_microg">Tải &amp; Cấu hình microG</string>
-    <string name="cc_step3_btn_open_microg">Cài đặt microG</string>
+    <string name="cc_step3_microg_title">Xiaomi microG Tích Hợp Sẵn (Offline)</string>
+    <string name="cc_step3_microg_bundled_badge">NHÚNG SẴN OFFLINE · KHÔNG LỖI UID</string>
+    <string name="cc_step3_microg_desc">Cài trực tiếp gói Xiaomi microG Services (app.revanced.android.gms) đã nhúng sẵn bên trong ứng dụng qua Shizuku/ADB — hoạt động 100% offline, triệt tiêu hoàn toàn lỗi INSTALL_FAILED_UID_CHANGED với GMS gốc của HyperOS.</string>
+    <string name="cc_step3_btn_install_microg">Cài Xiaomi microG tích hợp sẵn</string>
+    <string name="cc_step3_btn_open_microg">Mở Cài đặt Xiaomi microG</string>
     <string name="cc_badge_microg_installed">ĐANG BẬT</string>
-    <string name="cc_badge_microg_optional">TÙY CHỌN</string>
+    <string name="cc_badge_microg_optional">SẴN SÀNG</string>
 
     <string name="cc_step4_aa_title">Can thiệp sâu Android Auto lên Hệ thống</string>
     <string name="cc_step4_install_first_desc">Máy chưa cài Android Auto. Hãy mở khóa Core Play ở Bước 2, tải Android Auto từ CH Play (hoặc cài tệp APK/APKM ở mục bên dưới), rồi quay lại đây để tiêm cấu hình sâu.</string>
-    <string name="cc_step4_deep_desc">Thực thi toàn bộ can thiệp sâu uid=2000 không cần root: mở cờ Role Qualification Bypass + cấp role SYSTEM_AUTOMOTIVE_PROJECTION, tắt overlay hạn chế CN, liên kết Bluetooth xe vào CompanionDeviceManager, gán nguồn cài CH Play, cấp đủ 15+3 quyền và chống đóng băng Millet.</string>
+    <string name="cc_step4_deep_desc">Triển khai gói RRO Overlay Automotive &amp; phụ thuộc TTS/Search nhúng sẵn, gắn lại nguồn cài CH Play (pm install -r -d -i com.android.vending), mở Role Bypass + liên kết Bluetooth xe CompanionDevice và cấp đủ 15+3 quyền.</string>
+    <string name="cc_step4_car_apps_hint">Phát hiện %1$d ứng dụng xe/bản đồ cài ngoài (%2$s) chưa gắn nguồn CH Play — nhấn mở khóa để hiển thị lên màn hình Android Auto.</string>
+    <string name="cc_btn_unlock_car_apps">Mở khóa App Xe (Gắn nguồn CH Play)</string>
     <string name="cc_car_bt_pick_label">Chọn Bluetooth màn hình xe để liên kết CompanionDevice:</string>
     <string name="cc_step4_dual_apps_warn">Phát hiện Ứng dụng kép (User 999) nhân bản Google Maps/Android Auto gây cướp luồng USB AOA khi cắm xe.</string>
     <string name="cc_btn_clean_dual_apps">Xóa xung đột User 999 (Ứng dụng kép)</string>
@@ -72,7 +74,7 @@
     <string name="cc_btn_reset_usb">Làm mới bắt tay USB / Xe</string>
     <string name="cc_badge_aa_not_installed">CHƯA CÀI</string>
 
-    <string name="cc_btn_reverify">Kiểm chứng lại</string>
+    <string name="cc_btn_reverify">Kiểm tra lại</string>
     <string name="cc_btn_open_aa">Cài đặt AA</string>
     <string name="cc_btn_install_aa_store">Tải Android Auto trên Google Play</string>
 
