@@ -2,6 +2,7 @@ package io.github.intelgigabyte.xiaomitool.core.diagnostics
 
 import android.os.Build
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbSessionRepository
+import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,22 +10,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class AaFeasibilityVerdict {
-    /** Both GMS and Android Auto exist as privileged system packages (Global / Xiaomi.eu / rooted). */
+    /** Android Auto holds SYSTEM_AUTOMOTIVE_PROJECTION or is a privileged system app. */
     FULL_PRIVILEGED_READY,
 
     /**
-     * Classic Xiaomi / Redmi CN ROM state: privileged GMS is present (Strategy A works for Google Play,
-     * Maps, Fused Location), but Android Auto is NOT a system priv-app and/or GmsCnConfigOverlay
-     * strips SYSTEM_AUTOMOTIVE_PROJECTION — car head units reject user-installed AA with Error 22.
+     * Native GMS is present on Xiaomi/Redmi CN ROM; requires deep Shizuku/ADB unblocking
+     * (FCM/Millet/Greezer unfreeze, role bypass + CDM association, or microG companion).
      */
-    CN_ROM_NATIVE_GMS_BUT_AA_PRIVAPP_BLOCKED,
+    CN_ROM_NATIVE_GMS_DEEP_INTERVENTION,
 
-    /** Privileged GMS is not found on /system or /product; only experimental microG or ROM change. */
-    NO_NATIVE_GMS_FOUND,
+    /** Factory GMS is not present; microG (`com.google.android.gms` hw flavor) can be installed cleanly! */
+    NO_NATIVE_GMS_MICROG_READY,
 }
 
 data class DeepDiagnosticsReport(
     val timestampMs: Long,
+    val privilegeBackend: PrivilegeBackend,
     val shellUid: Int,
     val deviceModel: String,
     val hyperOsVersion: String,
@@ -35,9 +36,18 @@ data class DeepDiagnosticsReport(
     val gmsStatus: GmsPackageStatus,
     val gsfStatus: GmsPackageStatus,
     val playStoreStatus: GmsPackageStatus,
+    val microgStatus: GmsPackageStatus,
+    val isGmsMicrogFlavor: Boolean,
     val androidAutoStatus: GmsPackageStatus,
+    val cnRestrictionFeatures: List<String>,
+    val milletExemptPackages: Set<String>,
+    val greezerGmsLimitEnabled: Boolean?,
+    val fcmStatus: FcmProbeStatus,
     val automotiveRoleHoldersRaw: String,
+    val companionAssociationsRaw: String,
+    val cnOverlays: CnOverlayInspectResult,
     val hasGmsCnOverlay: Boolean,
+    val bondedBluetoothDevices: List<PairedBluetoothDevice>,
     val xiaomiSecuritySettingsEnabled: Boolean?,
     val xiaomiInstallViaUsbEnabled: Boolean?,
     val aaGrantedPermissionsCount: Int,
@@ -56,64 +66,59 @@ data class DeepDiagnosticsReport(
     val feasibilityVerdict: AaFeasibilityVerdict,
 ) {
     val isNativeGmsActive: Boolean
-        get() = gmsStatus.isPrivileged && gmsStatus.isEnabled && playStoreStatus.isEnabled
+        get() = gmsStatus.isEnabled && (gmsStatus.isPrivileged || isGmsMicrogFlavor)
+
+    val isMicrogInstalled: Boolean
+        get() = (microgStatus.presence != GmsPresence.ABSENT && microgStatus.versionName != null) || isGmsMicrogFlavor
+
+    val isHyperOsFcmUnblocked: Boolean
+        get() = milletExemptPackages.contains("com.google.android.gms") &&
+            (greezerGmsLimitEnabled != true)
 
     val isAndroidAutoInstalled: Boolean
         get() = androidAutoStatus.presence != GmsPresence.ABSENT && androidAutoStatus.versionName != null
 
+    val isAutomotiveRoleHeld: Boolean
+        get() = automotiveRoleHoldersRaw.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)
+
     val isAndroidAutoFullyPermitted: Boolean
         get() = isAndroidAutoInstalled &&
             aaGrantedPermissionsCount == aaExpectedPermissionsCount &&
-            aaRestrictedSettingsAllowed &&
             aaBackgroundAllowed &&
-            aaDozeWhitelisted
+            aaDozeWhitelisted &&
+            milletExemptPackages.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)
 
     fun toShareableReport(): String = buildString {
-        appendLine("=== XiaomiTool China Verification Report (Made by Manh Dung) ===")
+        appendLine("=== XiaomiTool China Deep System Report (Made by Manh Dung) ===")
         appendLine("Device          : ${Build.MANUFACTURER} $deviceModel (API ${Build.VERSION.SDK_INT})")
         appendLine("OS / ROM        : ${hyperOsVersion.ifBlank { "Android ${Build.VERSION.RELEASE}" }} ($romVariant)")
         appendLine("Incremental     : $buildIncremental")
-        appendLine("Region / ModDev : region='$regionProp', mod_device='$modDeviceProp'")
-        appendLine("ADB Shell UID   : $shellUid")
+        appendLine("Backend / UID   : $privilegeBackend (uid=$shellUid)")
         appendLine()
-        appendLine("--- Packages ---")
-        appendLine("GMS             : ${gmsStatus.presence} | v=${gmsStatus.versionName} | sys=${gmsStatus.isSystem} priv=${gmsStatus.isPrivileged} enabled=${gmsStatus.isEnabled}")
-        appendLine("GSF             : ${gsfStatus.presence} | v=${gsfStatus.versionName} | sys=${gsfStatus.isSystem} priv=${gsfStatus.isPrivileged} enabled=${gsfStatus.isEnabled}")
-        appendLine("Play Store      : ${playStoreStatus.presence} | v=${playStoreStatus.versionName} | enabled=${playStoreStatus.isEnabled}")
-        appendLine("Android Auto    : ${androidAutoStatus.presence} | v=${androidAutoStatus.versionName} | sys=${androidAutoStatus.isSystem} priv=${androidAutoStatus.isPrivileged} enabled=${androidAutoStatus.isEnabled}")
-        appendLine("Xiaomi CarWith  : ${if (carWithInstalled) "installed (com.miui.carlink)" else "not installed"}")
+        appendLine("--- HyperOS China FCM & Core Play Freeze State ---")
+        appendLine("CN Restrictions : ${cnRestrictionFeatures.joinToString().ifBlank { "none" }}")
+        appendLine("Millet Exempt   : GMS=${milletExemptPackages.contains("com.google.android.gms")} | AA=${milletExemptPackages.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)} | microG=${milletExemptPackages.contains("org.microg.gms")}")
+        appendLine("Greezer GMS Lim : ${greezerGmsLimitEnabled ?: "not exposed"}")
+        appendLine("FCM Socket      : connected=${fcmStatus.connected} (${fcmStatus.endpointSummary})")
+        appendLine()
+        appendLine("--- GMS / microG / Android Auto Packages ---")
+        appendLine("GMS             : ${gmsStatus.presence} | v=${gmsStatus.versionName} | priv=${gmsStatus.isPrivileged} | active=${gmsStatus.isEnabled} | microGFlavor=$isGmsMicrogFlavor")
+        appendLine("GSF             : ${gsfStatus.presence} | v=${gsfStatus.versionName} | active=${gsfStatus.isEnabled}")
+        appendLine("Play Store      : ${playStoreStatus.presence} | v=${playStoreStatus.versionName} | active=${playStoreStatus.isEnabled}")
+        appendLine("microG (user)   : ${microgStatus.presence} | v=${microgStatus.versionName} | active=${microgStatus.isEnabled}")
+        appendLine("Android Auto    : ${androidAutoStatus.presence} | v=${androidAutoStatus.versionName} | priv=${androidAutoStatus.isPrivileged} | active=${androidAutoStatus.isEnabled}")
         appendLine("Dual Apps Clash : $hasDualAppsConflict")
         appendLine()
-        appendLine("--- Live OS Verification (Android Auto) ---")
-        appendLine("Runtime Perms   : $aaGrantedPermissionsCount / $aaExpectedPermissionsCount verified granted=true")
+        appendLine("--- Android Auto Projection & Permissions ---")
+        appendLine("Runtime Perms   : $aaGrantedPermissionsCount / $aaExpectedPermissionsCount granted")
         if (aaMissingPermissions.isNotEmpty()) {
             appendLine("Missing Perms   : ${aaMissingPermissions.joinToString { it.substringAfterLast('.') }}")
         }
-        appendLine("Restricted Ops  : $aaRestrictedSettingsAllowed")
-        appendLine("Background Run  : $aaBackgroundAllowed")
-        appendLine("Doze Whitelist  : $aaDozeWhitelisted")
-        appendLine("Notif Listener  : $aaNotificationListenerAllowed")
-        appendLine("MIUI Autostart  : $aaMiuiAutostartAllowed")
-        appendLine()
-        appendLine("--- CN ROM Role & Overlay Check ---")
-        appendLine("GmsCnConfigOverlay present       : $hasGmsCnOverlay")
-        appendLine("SYSTEM_AUTOMOTIVE_PROJECTION role: ${automotiveRoleHoldersRaw.ifBlank { "(empty/unavailable)" }}")
-        appendLine("Xiaomi ADB Security Settings     : ${xiaomiSecuritySettingsEnabled ?: "unknown"}")
-        appendLine("Xiaomi Install via USB           : ${xiaomiInstallViaUsbEnabled ?: "unknown"}")
-        appendLine()
-        appendLine("--- Error 22 Feasibility Verdict ---")
-        appendLine("Recommended Strategy : $recommendedStrategy")
-        appendLine("AA Feasibility       : $feasibilityVerdict")
-        if (feasibilityVerdict == AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_BUT_AA_PRIVAPP_BLOCKED) {
-            appendLine("Root Cause (Error 22): gearhead is NOT in /product/priv-app, roles.xml sets systemOnly=true, and system_server blocks 11 signature|privileged permissions.")
-        }
-        appendLine()
-        appendLine("--- Hidden/System Google Packages (pm list packages -s -u) ---")
-        if (hiddenGooglePackages.isEmpty()) {
-            appendLine("(none found)")
-        } else {
-            hiddenGooglePackages.forEach { appendLine("  - $it") }
-        }
+        appendLine("Restricted Ops  : $aaRestrictedSettingsAllowed | Background=$aaBackgroundAllowed | Doze=$aaDozeWhitelisted | Notif=$aaNotificationListenerAllowed")
+        appendLine("Projection Role : ${automotiveRoleHoldersRaw.ifBlank { "(none)" }}")
+        appendLine("CDM Associations: ${companionAssociationsRaw.lineSequence().take(4).joinToString(" ; ").ifBlank { "(none)" }}")
+        appendLine("CN Overlays     : mutable=${cnOverlays.mutableOverlays} | static=${cnOverlays.staticOverlays}")
+        appendLine("Security Toggle : adbinput=${xiaomiSecuritySettingsEnabled ?: "unknown"} | adbinstall=${xiaomiInstallViaUsbEnabled ?: "unknown"}")
         appendLine()
         appendLine("--- Location Providers ---")
         appendLine(locationProvidersSummary.ifBlank { "(unavailable)" })
@@ -128,8 +133,9 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
     val latestReport: StateFlow<DeepDiagnosticsReport?> = _latestReport.asStateFlow()
 
     suspend fun runFullDiagnostics(): Result<DeepDiagnosticsReport> = runCatching {
-        check(adbSession.isConnected) { "Wireless ADB is not connected." }
+        check(adbSession.isConnected) { "Shizuku or Wireless ADB is not connected." }
 
+        val backend = adbSession.activeBackend
         val idOut = adbSession.runShell("id").getOrThrow().stdout
         val uid = Regex("""uid=(\d+)""").find(idOut)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
 
@@ -140,6 +146,16 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val incProp = adbSession.runShell("getprop ro.build.version.incremental").getOrNull()?.stdout?.trim().orEmpty()
         val secAdbInput = adbSession.runShell("getprop persist.security.adbinput").getOrNull()?.stdout?.trim().orEmpty()
         val secAdbInstall = adbSession.runShell("getprop persist.security.adbinstall").getOrNull()?.stdout?.trim().orEmpty()
+
+        // HyperOS China Core Play / Millet / Greezer / FCM probes
+        val featuresRaw = adbSession.runShell("pm list features").getOrNull()?.stdout.orEmpty()
+        val cnFeatures = DiagnosticsParser.parseCnGoogleRestrictionFeatures(featuresRaw)
+
+        val milletRaw = adbSession.runShell("settings get system MILLET_NO_RESTRICT_APP").getOrNull()?.stdout.orEmpty()
+        val milletSet = DiagnosticsParser.parseMilletNoRestrictList(milletRaw)
+
+        val greezerRaw = adbSession.runShell("dumpsys greezer").getOrNull()?.stdout.orEmpty()
+        val greezerGmsLim = DiagnosticsParser.parseGreezerGmsLimitEnabled(greezerRaw)
 
         val sysPackagesRaw = adbSession.runShell("pm list packages -s -u").getOrNull()?.stdout.orEmpty()
         val googlePackages = sysPackagesRaw.lineSequence()
@@ -156,15 +172,31 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
         val gsfDump = adbSession.runShell("dumpsys package com.google.android.gsf").getOrNull()?.stdout.orEmpty()
         val vendingDump = adbSession.runShell("dumpsys package com.android.vending").getOrNull()?.stdout?.trim().orEmpty()
+        val microgUserDump = adbSession.runShell("dumpsys package $MICROG_USER_PKG").getOrNull()?.stdout.orEmpty()
         val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
 
         val gmsStatus = DiagnosticsParser.parseGmsDumpsys(gmsDump)
         val gsfStatus = DiagnosticsParser.parseGmsDumpsys(gsfDump)
         val playStatus = DiagnosticsParser.parseGmsDumpsys(vendingDump)
+        val microgStatus = DiagnosticsParser.parseGmsDumpsys(microgUserDump)
+        val isGmsMicrogFlavor = gmsDump.contains("org.microg.gms", ignoreCase = true)
         val aaStatus = DiagnosticsParser.parseGmsDumpsys(aaDump)
         val aaInstalled = aaStatus.presence != GmsPresence.ABSENT && aaStatus.versionName != null
 
-        // Post-execution OS-level verification checks for Android Auto (only probe appops if AA is installed)
+        // Probe FCM socket (Google GMS GcmService or microG McsService)
+        val gcmDump = adbSession.runShell(
+            "dumpsys activity service com.google.android.gms/.gcm.GcmService",
+        ).getOrNull()?.stdout.orEmpty()
+        val microgMcsDump = if (microgStatus.isEnabled || isGmsMicrogFlavor) {
+            val targetPkg = if (microgStatus.isEnabled) MICROG_USER_PKG else "com.google.android.gms"
+            adbSession.runShell("dumpsys activity service $targetPkg/org.microg.gms.gcm.McsService").getOrNull()?.stdout.orEmpty()
+        } else {
+            ""
+        }
+        val fcmProbe = DiagnosticsParser.parseFcmStatus(
+            if (microgMcsDump.isNotBlank() && !microgMcsDump.contains("(nothing)")) microgMcsDump else gcmDump,
+        )
+
         val (grantedCount, missingPerms) = if (aaInstalled) {
             DiagnosticsParser.parseGrantedPermissions(
                 dumpsysPackageOutput = aaDump,
@@ -203,14 +235,17 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val carWithPath = adbSession.runShell("pm path com.miui.carlink").getOrNull()?.stdout.orEmpty()
         val carWithInstalled = carWithPath.contains("package:")
 
-        val roleRes = adbSession.runShell(
+        val roleRaw = adbSession.runShell(
             "cmd role get-role-holders --user 0 android.app.role.SYSTEM_AUTOMOTIVE_PROJECTION",
-        ).getOrNull()
-        val roleRaw = roleRes?.stdout?.trim().orEmpty()
+        ).getOrNull()?.stdout?.trim().orEmpty()
+
+        val companionRaw = adbSession.runShell("cmd companiondevice list 0").getOrNull()?.stdout?.trim().orEmpty()
 
         val overlayOut = adbSession.runShell("cmd overlay list").getOrNull()?.stdout.orEmpty()
-        val hasGmsCnOverlay = overlayOut.contains("GmsCnConfigOverlay", ignoreCase = true) ||
-            overlayOut.contains("GmsCn", ignoreCase = true)
+        val cnOverlays = DiagnosticsParser.parseCnOverlays(overlayOut)
+
+        val btDump = adbSession.runShell("dumpsys bluetooth_manager").getOrNull()?.stdout.orEmpty()
+        val bondedBt = DiagnosticsParser.parseBondedBluetoothDevices(btDump)
 
         val locOut = adbSession.runShell("dumpsys location").getOrNull()?.stdout.orEmpty()
         val locSummary = locOut.lineSequence()
@@ -228,10 +263,11 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val romVariant = DiagnosticsParser.detectRomVariant(regionProp, modDevProp, incProp)
         val strategy = DiagnosticsParser.recommendStrategy(gmsStatus)
 
+        val roleHeld = roleRaw.contains(ANDROID_AUTO_PKG)
         val verdict = when {
-            gmsStatus.isPrivileged && aaStatus.isPrivileged -> AaFeasibilityVerdict.FULL_PRIVILEGED_READY
-            gmsStatus.isPrivileged -> AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_BUT_AA_PRIVAPP_BLOCKED
-            else -> AaFeasibilityVerdict.NO_NATIVE_GMS_FOUND
+            aaStatus.isPrivileged || roleHeld -> AaFeasibilityVerdict.FULL_PRIVILEGED_READY
+            gmsStatus.isPrivileged -> AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_DEEP_INTERVENTION
+            else -> AaFeasibilityVerdict.NO_NATIVE_GMS_MICROG_READY
         }
 
         val osLabel = when {
@@ -242,6 +278,7 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
 
         DeepDiagnosticsReport(
             timestampMs = System.currentTimeMillis(),
+            privilegeBackend = backend,
             shellUid = uid,
             deviceModel = Build.MODEL,
             hyperOsVersion = osLabel,
@@ -252,9 +289,18 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             gmsStatus = gmsStatus,
             gsfStatus = gsfStatus,
             playStoreStatus = playStatus,
+            microgStatus = microgStatus,
+            isGmsMicrogFlavor = isGmsMicrogFlavor,
             androidAutoStatus = aaStatus,
+            cnRestrictionFeatures = cnFeatures,
+            milletExemptPackages = milletSet,
+            greezerGmsLimitEnabled = greezerGmsLim,
+            fcmStatus = fcmProbe,
             automotiveRoleHoldersRaw = roleRaw,
-            hasGmsCnOverlay = hasGmsCnOverlay,
+            companionAssociationsRaw = companionRaw,
+            cnOverlays = cnOverlays,
+            hasGmsCnOverlay = cnOverlays.hasAnyCnOverlay,
+            bondedBluetoothDevices = bondedBt,
             xiaomiSecuritySettingsEnabled = secAdbInput.toIntOrNull()?.let { it == 1 },
             xiaomiInstallViaUsbEnabled = secAdbInstall.toIntOrNull()?.let { it == 1 },
             aaGrantedPermissionsCount = grantedCount,
@@ -278,6 +324,7 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
 
     companion object {
         const val ANDROID_AUTO_PKG = "com.google.android.projection.gearhead"
+        const val MICROG_USER_PKG = "org.microg.gms"
 
         val EXPECTED_RUNTIME_PERMISSIONS = listOf(
             "android.permission.ACCESS_FINE_LOCATION",
