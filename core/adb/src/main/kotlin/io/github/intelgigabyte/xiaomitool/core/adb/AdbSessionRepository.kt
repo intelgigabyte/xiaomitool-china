@@ -252,7 +252,7 @@ class AdbSessionRepository @Inject constructor(
             appendLog(
                 command = "$prefix$command",
                 exitCode = shell.exitCode,
-                output = shell.stdout.ifBlank { shell.stderr }.take(600),
+                output = shell.stdout.ifBlank { shell.stderr }.take(2000),
                 securityBlocked = shell.isXiaomiSecuritySettingsBlocked,
             )
         }.onFailure { err ->
@@ -321,7 +321,7 @@ class AdbSessionRepository @Inject constructor(
                 outputPreview = output,
                 securityBlocked = securityBlocked,
             )
-            if (next.size > 150) next.takeLast(150) else next
+            if (next.size > 400) next.takeLast(400) else next
         }
     }
 }

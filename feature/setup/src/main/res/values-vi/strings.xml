@@ -54,11 +54,10 @@
     <string name="cc_badge_fcm_unblocked">ĐÃ MỞ KHÓA</string>
     <string name="cc_badge_fcm_frozen">ĐANG BỊ CHẶN</string>
 
-    <string name="cc_step3_microg_title">Xiaomi microG Tích Hợp Sẵn (Offline)</string>
-    <string name="cc_step3_microg_bundled_badge">NHÚNG SẴN OFFLINE · KHÔNG LỖI UID</string>
-    <string name="cc_step3_microg_desc">Cài trực tiếp gói Xiaomi microG Services (app.revanced.android.gms) đã nhúng sẵn bên trong ứng dụng qua Shizuku/ADB — hoạt động 100% offline, triệt tiêu hoàn toàn lỗi INSTALL_FAILED_UID_CHANGED với GMS gốc của HyperOS.</string>
-    <string name="cc_step3_btn_install_microg">Cài Xiaomi microG tích hợp sẵn</string>
-    <string name="cc_step3_btn_open_microg">Mở Cài đặt Xiaomi microG</string>
+    <string name="cc_step3_microg_title">Dịch vụ Xiaomi microG</string>
+    <string name="cc_step3_microg_desc">Cài đặt gói Xiaomi microG Services (app.revanced.android.gms) qua Shizuku hoặc Wireless ADB và tự động cấp quyền chạy nền, thông báo đẩy cùng định vị.</string>
+    <string name="cc_step3_btn_install_microg">Cài đặt &amp; Cấu hình microG</string>
+    <string name="cc_step3_btn_open_microg">Mở Cài đặt microG</string>
     <string name="cc_badge_microg_installed">ĐANG BẬT</string>
     <string name="cc_badge_microg_optional">SẴN SÀNG</string>
 
@@ -96,7 +95,8 @@
     <string name="cc_signer_google">Chữ ký Google chính thức</string>
     <string name="cc_signer_other">Chữ ký bên thứ ba / microG</string>
 
-    <string name="cc_console_title">Nhật ký Shizuku / ADB trực tiếp (%1$d)</string>
+    <string name="cc_console_title">Nhật ký Shizuku / ADB (%1$d)</string>
+    <string name="cc_console_export_txt">Xuất .txt</string>
     <string name="cc_console_empty">Chưa chạy lệnh nào.</string>
     <string name="cc_console_clear">Xóa</string>
 </resources>

@@ -54,11 +54,10 @@
     <string name="cc_badge_fcm_unblocked">UNBLOCKED</string>
     <string name="cc_badge_fcm_frozen">THROTTLED</string>
 
-    <string name="cc_step3_microg_title">Bundled Xiaomi microG (Offline)</string>
-    <string name="cc_step3_microg_bundled_badge">BUNDLED OFFLINE · 0 UID CONFLICT</string>
-    <string name="cc_step3_microg_desc">Installs the embedded Xiaomi-compatible microG Services (app.revanced.android.gms) directly from this APK via Shizuku/ADB — works 100% offline with zero INSTALL_FAILED_UID_CHANGED conflict alongside HyperOS China GMS.</string>
-    <string name="cc_step3_btn_install_microg">Install Bundled Xiaomi microG</string>
-    <string name="cc_step3_btn_open_microg">Open Xiaomi microG Settings</string>
+    <string name="cc_step3_microg_title">Xiaomi microG Services</string>
+    <string name="cc_step3_microg_desc">Installs Xiaomi-compatible microG Services (app.revanced.android.gms) via Shizuku or Wireless ADB and configures push &amp; location permissions.</string>
+    <string name="cc_step3_btn_install_microg">Install &amp; Configure microG</string>
+    <string name="cc_step3_btn_open_microg">Open microG Settings</string>
     <string name="cc_badge_microg_installed">ACTIVE</string>
     <string name="cc_badge_microg_optional">READY</string>
 
@@ -97,6 +96,7 @@
     <string name="cc_signer_other">Third-party / microG signer</string>
 
     <string name="cc_console_title">Live Shizuku / ADB Console (%1$d)</string>
+    <string name="cc_console_export_txt">Export .txt</string>
     <string name="cc_console_empty">No commands executed yet.</string>
     <string name="cc_console_clear">Clear</string>
 </resources>

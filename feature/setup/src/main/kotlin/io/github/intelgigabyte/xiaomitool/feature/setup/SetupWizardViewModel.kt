@@ -30,6 +30,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -645,6 +650,82 @@ class SetupWizardViewModel @Inject constructor(
 
     fun clearLogs() {
         adbSession.clearLogs()
+    }
+
+    fun buildAdbShizukuLogText(): String {
+        val snapshot = _uiState.value
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+        return buildString {
+            appendLine("=== XiaomiTool China — ADB / Shizuku Log ===")
+            appendLine("Exported : ${fmt.format(Date())}")
+            appendLine("Device   : ${snapshot.localReadiness.manufacturer} ${snapshot.localReadiness.model}".trim())
+            appendLine("OS / ROM : ${snapshot.localReadiness.osVersionLabel} (${snapshot.localReadiness.romVariant}) · Android ${snapshot.localReadiness.androidRelease} (API ${snapshot.localReadiness.apiLevel})")
+            appendLine("Session  : ${snapshot.adbState}")
+            appendLine()
+
+            snapshot.lastActionReport?.let { batch ->
+                appendLine("--- Last Command Batch (${batch.successCount}/${batch.requiredTotalCount} applied) ---")
+                batch.results.forEach { item ->
+                    appendLine("[${item.status}] ${item.label}")
+                    appendLine("  cmd   : ${item.command}")
+                    if (item.detail.isNotBlank()) {
+                        appendLine("  detail: ${item.detail}")
+                    }
+                }
+                appendLine()
+            }
+
+            appendLine("--- Live Shizuku / ADB Command History (${snapshot.commandLogs.size} entries) ---")
+            if (snapshot.commandLogs.isEmpty()) {
+                appendLine("(No commands recorded)")
+            } else {
+                snapshot.commandLogs.forEach { entry ->
+                    val ts = fmt.format(Date(entry.timestampMs))
+                    appendLine("[$ts] [exit=${entry.exitCode}] $ ${entry.command}")
+                    if (entry.outputPreview.isNotBlank()) {
+                        entry.outputPreview.lines().forEach { line ->
+                            appendLine("    $line")
+                        }
+                    }
+                }
+            }
+
+            snapshot.deepReport?.let { rep ->
+                appendLine()
+                appendLine("--- Deep Diagnostics Snapshot ---")
+                appendLine(rep.toShareableReport())
+            }
+        }
+    }
+
+    fun exportLogsToTxtUri(uri: Uri) {
+        viewModelScope.launch {
+            val content = buildAdbShizukuLogText()
+            val writeResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: context.contentResolver.openOutputStream(uri)
+                        ?: error("Cannot open output stream for selected file.")
+                    out.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        writer.write(content)
+                    }
+                }
+            }
+            writeResult
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            feedbackMessage = "Saved ADB/Shizuku log (.txt) (${it.commandLogs.size} command entries).",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = err.message ?: "Failed to export .txt log.")
+                    }
+                }
+        }
     }
 
     private fun runTask(label: String, block: suspend () -> Unit) {

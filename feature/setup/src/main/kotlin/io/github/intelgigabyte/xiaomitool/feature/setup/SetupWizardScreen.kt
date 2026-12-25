@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -103,6 +104,9 @@ import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
 import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuPrivilegeBridge
 import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuStatus
 import io.github.intelgigabyte.xiaomitool.core.installer.MicrogReleaseInstaller
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Emerald = Color(0xFF10B981)
 private val Amber = Color(0xFFF59E0B)
@@ -146,6 +150,14 @@ fun SetupWizardScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             viewModel.stageLocalApks(uris)
+        }
+    }
+
+    val exportLogTxtLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLogsToTxtUri(uri)
         }
     }
 
@@ -296,8 +308,13 @@ fun SetupWizardScreen(
         // Collapsible Live Shizuku / ADB Console
         AdbConsoleCard(
             logs = state.commandLogs,
+            hasExportableData = state.commandLogs.isNotEmpty() || state.lastActionReport != null,
             expanded = consoleExpanded,
             onToggle = { consoleExpanded = !consoleExpanded },
+            onExportTxt = {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                exportLogTxtLauncher.launch("xiaomitool-adb-shizuku-$stamp.txt")
+            },
             onClear = viewModel::clearLogs,
         )
 
@@ -919,22 +936,6 @@ private fun Step3MicrogCard(
                 tone = badgeTone,
             )
 
-            if (state.localReadiness.microgBundledOffline) {
-                Surface(
-                    color = Emerald.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, Emerald.copy(alpha = 0.35f)),
-                ) {
-                    Text(
-                        text = stringResource(R.string.cc_step3_microg_bundled_badge),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        fontWeight = FontWeight.Bold,
-                        color = Emerald,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
             Text(
                 text = stringResource(R.string.cc_step3_microg_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -1412,8 +1413,10 @@ private fun AdvancedLocalInstallerCard(
 @Composable
 private fun AdbConsoleCard(
     logs: List<AdbCommandLog>,
+    hasExportableData: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit,
+    onExportTxt: () -> Unit,
     onClear: () -> Unit,
 ) {
     Card(
@@ -1429,7 +1432,7 @@ private fun AdbConsoleCard(
                     .clickable(onClick = onToggle)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.primary)
                 Text(
@@ -1437,6 +1440,16 @@ private fun AdbConsoleCard(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
+                OutlinedButton(
+                    onClick = onExportTxt,
+                    enabled = hasExportableData,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Rounded.Download, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.cc_console_export_txt), style = MaterialTheme.typography.labelSmall)
+                }
                 if (logs.isNotEmpty() && expanded) {
                     TextButton(onClick = onClear) {
                         Text(stringResource(R.string.cc_console_clear))
