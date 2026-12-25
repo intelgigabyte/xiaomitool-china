@@ -42,6 +42,7 @@ data class LocalDeviceSnapshot(
     val gmsProbe: LocalPackageProbe,
     val gsfProbe: LocalPackageProbe,
     val playStoreProbe: LocalPackageProbe,
+    val xiaomiMicrogProbe: LocalPackageProbe,
     val androidAutoProbe: LocalPackageProbe,
 ) {
     fun toPlainSummary(): String = buildString {
@@ -56,6 +57,7 @@ data class LocalDeviceSnapshot(
         appendLine("GMS              : installed=${gmsProbe.installed}, enabled=${gmsProbe.enabled}, sys=${gmsProbe.isSystemApp}, v=${gmsProbe.versionName}")
         appendLine("GSF              : installed=${gsfProbe.installed}, enabled=${gsfProbe.enabled}, sys=${gsfProbe.isSystemApp}, v=${gsfProbe.versionName}")
         appendLine("Play Store       : installed=${playStoreProbe.installed}, enabled=${playStoreProbe.enabled}, v=${playStoreProbe.versionName}")
+        appendLine("Xiaomi microG    : installed=${xiaomiMicrogProbe.installed}, enabled=${xiaomiMicrogProbe.enabled}, v=${xiaomiMicrogProbe.versionName}")
         appendLine("Android Auto     : installed=${androidAutoProbe.installed}, enabled=${androidAutoProbe.enabled}, sys=${androidAutoProbe.isSystemApp}, v=${androidAutoProbe.versionName}")
     }
 }
@@ -105,6 +107,7 @@ class LocalDeviceInspector @Inject constructor(
             gmsProbe = probePackage("com.google.android.gms"),
             gsfProbe = probePackage("com.google.android.gsf"),
             playStoreProbe = probePackage("com.android.vending"),
+            xiaomiMicrogProbe = probePackage("app.revanced.android.gms"),
             androidAutoProbe = probePackage("com.google.android.projection.gearhead"),
         )
     }

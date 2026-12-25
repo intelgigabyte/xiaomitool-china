@@ -188,6 +188,7 @@ fun DiagnosticsScreen(
                         stringResource(R.string.diagnostics_pkg_gms) to snapshot.gmsProbe,
                         stringResource(R.string.diagnostics_pkg_gsf) to snapshot.gsfProbe,
                         stringResource(R.string.diagnostics_pkg_playstore) to snapshot.playStoreProbe,
+                        stringResource(R.string.diagnostics_pkg_microg) to snapshot.xiaomiMicrogProbe,
                         stringResource(R.string.diagnostics_pkg_aa) to snapshot.androidAutoProbe,
                     )
 

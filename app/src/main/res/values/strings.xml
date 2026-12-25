@@ -26,6 +26,7 @@
     <string name="diagnostics_pkg_gms">Google Play Services (GMS)</string>
     <string name="diagnostics_pkg_gsf">Google Services Framework</string>
     <string name="diagnostics_pkg_playstore">Google Play Store</string>
+    <string name="diagnostics_pkg_microg">Xiaomi microG Services</string>
     <string name="diagnostics_pkg_aa">Android Auto</string>
     <string name="diagnostics_pkg_state_sys_enabled">System · Active</string>
     <string name="diagnostics_pkg_state_enabled">Installed</string>

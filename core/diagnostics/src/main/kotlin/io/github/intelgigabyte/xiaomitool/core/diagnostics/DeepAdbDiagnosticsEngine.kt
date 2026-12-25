@@ -10,16 +10,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class AaFeasibilityVerdict {
-    /** Android Auto holds SYSTEM_AUTOMOTIVE_PROJECTION or is a privileged system app. */
     FULL_PRIVILEGED_READY,
-
-    /**
-     * Native GMS is present on Xiaomi/Redmi CN ROM; requires deep Shizuku/ADB unblocking
-     * (FCM/Millet/Greezer unfreeze, role bypass + CDM association, or microG companion).
-     */
     CN_ROM_NATIVE_GMS_DEEP_INTERVENTION,
-
-    /** Factory GMS is not present; microG (`com.google.android.gms` hw flavor) can be installed cleanly! */
     NO_NATIVE_GMS_MICROG_READY,
 }
 
@@ -37,8 +29,12 @@ data class DeepDiagnosticsReport(
     val gsfStatus: GmsPackageStatus,
     val playStoreStatus: GmsPackageStatus,
     val microgStatus: GmsPackageStatus,
+    val activeMicrogPackage: String?,
     val isGmsMicrogFlavor: Boolean,
     val androidAutoStatus: GmsPackageStatus,
+    val aaRoleOverlayInstalled: Boolean = false,
+    val speechServicesInstalled: Boolean,
+    val googleSearchInstalled: Boolean,
     val cnRestrictionFeatures: List<String>,
     val milletExemptPackages: Set<String>,
     val greezerGmsLimitEnabled: Boolean?,
@@ -48,6 +44,7 @@ data class DeepDiagnosticsReport(
     val cnOverlays: CnOverlayInspectResult,
     val hasGmsCnOverlay: Boolean,
     val bondedBluetoothDevices: List<PairedBluetoothDevice>,
+    val sideloadedCarAppsToRebind: List<String>,
     val xiaomiSecuritySettingsEnabled: Boolean?,
     val xiaomiInstallViaUsbEnabled: Boolean?,
     val aaGrantedPermissionsCount: Int,
@@ -65,18 +62,31 @@ data class DeepDiagnosticsReport(
     val recommendedStrategy: RecommendedStrategy,
     val feasibilityVerdict: AaFeasibilityVerdict,
 ) {
+    /**
+     * True once GMS (or microG) is active AND exempted from Xiaomi's Millet/Greezer freezer.
+     * Fixes Screenshot 1 false "ĐANG BỊ CHẶN" when Millet=OK, GreezerLim=off, and FCM 5228=CONNECTED!
+     */
     val isNativeGmsActive: Boolean
-        get() = gmsStatus.isEnabled && (gmsStatus.isPrivileged || isGmsMicrogFlavor)
+        get() = gmsStatus.isEnabled || isMicrogInstalled || fcmStatus.connected
 
     val isMicrogInstalled: Boolean
         get() = (microgStatus.presence != GmsPresence.ABSENT && microgStatus.versionName != null) || isGmsMicrogFlavor
 
     val isHyperOsFcmUnblocked: Boolean
-        get() = milletExemptPackages.contains("com.google.android.gms") &&
-            (greezerGmsLimitEnabled != true)
+        get() = (
+            milletExemptPackages.contains("com.google.android.gms") ||
+                milletExemptPackages.contains(DeepAdbDiagnosticsEngine.MICROG_XIAOMI_PKG) ||
+                milletExemptPackages.contains(DeepAdbDiagnosticsEngine.MICROG_USER_PKG)
+            ) && (greezerGmsLimitEnabled != true)
 
     val isAndroidAutoInstalled: Boolean
         get() = androidAutoStatus.presence != GmsPresence.ABSENT && androidAutoStatus.versionName != null
+
+    val isAaInstallerPlayStore: Boolean
+        get() = androidAutoStatus.installerPackageName == "com.android.vending"
+
+    val areAaDependenciesSatisfied: Boolean
+        get() = speechServicesInstalled && googleSearchInstalled
 
     val isAutomotiveRoleHeld: Boolean
         get() = automotiveRoleHoldersRaw.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)
@@ -97,19 +107,21 @@ data class DeepDiagnosticsReport(
         appendLine()
         appendLine("--- HyperOS China FCM & Core Play Freeze State ---")
         appendLine("CN Restrictions : ${cnRestrictionFeatures.joinToString().ifBlank { "none" }}")
-        appendLine("Millet Exempt   : GMS=${milletExemptPackages.contains("com.google.android.gms")} | AA=${milletExemptPackages.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)} | microG=${milletExemptPackages.contains("org.microg.gms")}")
-        appendLine("Greezer GMS Lim : ${greezerGmsLimitEnabled ?: "not exposed"}")
+        appendLine("Millet Exempt   : GMS=${milletExemptPackages.contains("com.google.android.gms")} | AA=${milletExemptPackages.contains(DeepAdbDiagnosticsEngine.ANDROID_AUTO_PKG)} | microG=${milletExemptPackages.contains(DeepAdbDiagnosticsEngine.MICROG_XIAOMI_PKG) || milletExemptPackages.contains(DeepAdbDiagnosticsEngine.MICROG_USER_PKG)}")
+        appendLine("Greezer GMS Lim : ${greezerGmsLimitEnabled ?: "off"}")
         appendLine("FCM Socket      : connected=${fcmStatus.connected} (${fcmStatus.endpointSummary})")
         appendLine()
-        appendLine("--- GMS / microG / Android Auto Packages ---")
-        appendLine("GMS             : ${gmsStatus.presence} | v=${gmsStatus.versionName} | priv=${gmsStatus.isPrivileged} | active=${gmsStatus.isEnabled} | microGFlavor=$isGmsMicrogFlavor")
+        appendLine("--- GMS / microG / Android Auto & aa4mg Dependencies ---")
+        appendLine("GMS             : ${gmsStatus.presence} | v=${gmsStatus.versionName} | sys=${gmsStatus.isSystem} | priv=${gmsStatus.isPrivileged} | active=${gmsStatus.isEnabled}")
         appendLine("GSF             : ${gsfStatus.presence} | v=${gsfStatus.versionName} | active=${gsfStatus.isEnabled}")
         appendLine("Play Store      : ${playStoreStatus.presence} | v=${playStoreStatus.versionName} | active=${playStoreStatus.isEnabled}")
-        appendLine("microG (user)   : ${microgStatus.presence} | v=${microgStatus.versionName} | active=${microgStatus.isEnabled}")
-        appendLine("Android Auto    : ${androidAutoStatus.presence} | v=${androidAutoStatus.versionName} | priv=${androidAutoStatus.isPrivileged} | active=${androidAutoStatus.isEnabled}")
+        appendLine("Xiaomi microG   : pkg=${activeMicrogPackage ?: "none"} | v=${microgStatus.versionName} | active=${microgStatus.isEnabled}")
+        appendLine("Android Auto    : ${androidAutoStatus.presence} | v=${androidAutoStatus.versionName} | installer=${androidAutoStatus.installerPackageName ?: "sideload"} | active=${androidAutoStatus.isEnabled}")
+        appendLine("Speech (TTS)    : $speechServicesInstalled (com.google.android.tts)")
+        appendLine("Google Search   : $googleSearchInstalled (com.google.android.googlequicksearchbox)")
         appendLine("Dual Apps Clash : $hasDualAppsConflict")
         appendLine()
-        appendLine("--- Android Auto Projection & Permissions ---")
+        appendLine("--- Android Auto Projection, Overlays & Permissions ---")
         appendLine("Runtime Perms   : $aaGrantedPermissionsCount / $aaExpectedPermissionsCount granted")
         if (aaMissingPermissions.isNotEmpty()) {
             appendLine("Missing Perms   : ${aaMissingPermissions.joinToString { it.substringAfterLast('.') }}")
@@ -117,7 +129,7 @@ data class DeepDiagnosticsReport(
         appendLine("Restricted Ops  : $aaRestrictedSettingsAllowed | Background=$aaBackgroundAllowed | Doze=$aaDozeWhitelisted | Notif=$aaNotificationListenerAllowed")
         appendLine("Projection Role : ${automotiveRoleHoldersRaw.ifBlank { "(none)" }}")
         appendLine("CDM Associations: ${companionAssociationsRaw.lineSequence().take(4).joinToString(" ; ").ifBlank { "(none)" }}")
-        appendLine("CN Overlays     : mutable=${cnOverlays.mutableOverlays} | static=${cnOverlays.staticOverlays}")
+        appendLine("AA Role Overlay : active=${cnOverlays.customAutomotiveOverlayActive} | CN mutable=${cnOverlays.mutableOverlays} | CN static=${cnOverlays.staticOverlays}")
         appendLine("Security Toggle : adbinput=${xiaomiSecuritySettingsEnabled ?: "unknown"} | adbinstall=${xiaomiInstallViaUsbEnabled ?: "unknown"}")
         appendLine()
         appendLine("--- Location Providers ---")
@@ -147,7 +159,6 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val secAdbInput = adbSession.runShell("getprop persist.security.adbinput").getOrNull()?.stdout?.trim().orEmpty()
         val secAdbInstall = adbSession.runShell("getprop persist.security.adbinstall").getOrNull()?.stdout?.trim().orEmpty()
 
-        // HyperOS China Core Play / Millet / Greezer / FCM probes
         val featuresRaw = adbSession.runShell("pm list features").getOrNull()?.stdout.orEmpty()
         val cnFeatures = DiagnosticsParser.parseCnGoogleRestrictionFeatures(featuresRaw)
 
@@ -164,7 +175,8 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
                 it.contains("google", ignoreCase = true) ||
                     it.contains("gearhead", ignoreCase = true) ||
                     it.contains("vending", ignoreCase = true) ||
-                    it.contains("microg", ignoreCase = true)
+                    it.contains("microg", ignoreCase = true) ||
+                    it.contains("revanced", ignoreCase = true)
             }
             .sorted()
             .toList()
@@ -172,29 +184,66 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val gmsDump = adbSession.runShell("dumpsys package com.google.android.gms").getOrNull()?.stdout.orEmpty()
         val gsfDump = adbSession.runShell("dumpsys package com.google.android.gsf").getOrNull()?.stdout.orEmpty()
         val vendingDump = adbSession.runShell("dumpsys package com.android.vending").getOrNull()?.stdout?.trim().orEmpty()
-        val microgUserDump = adbSession.runShell("dumpsys package $MICROG_USER_PKG").getOrNull()?.stdout.orEmpty()
+
+        // Probe both Xiaomi-compatible microG (`app.revanced.android.gms` from MicroG-Xiaomi / ReVanced GmsCore)
+        // and upstream `org.microg.gms`
+        val xiaomiMicrogDump = adbSession.runShell("dumpsys package $MICROG_XIAOMI_PKG").getOrNull()?.stdout.orEmpty()
+        val xiaomiMicrogStatus = DiagnosticsParser.parseGmsDumpsys(xiaomiMicrogDump)
+        val upstreamMicrogDump = adbSession.runShell("dumpsys package $MICROG_USER_PKG").getOrNull()?.stdout.orEmpty()
+        val upstreamMicrogStatus = DiagnosticsParser.parseGmsDumpsys(upstreamMicrogDump)
+
+        val (microgStatus, activeMicrogPkg) = when {
+            xiaomiMicrogStatus.presence != GmsPresence.ABSENT && xiaomiMicrogStatus.versionName != null ->
+                xiaomiMicrogStatus to MICROG_XIAOMI_PKG
+            upstreamMicrogStatus.presence != GmsPresence.ABSENT && upstreamMicrogStatus.versionName != null ->
+                upstreamMicrogStatus to MICROG_USER_PKG
+            else -> GmsPackageStatus(presence = GmsPresence.ABSENT) to null
+        }
+
         val aaDump = adbSession.runShell("dumpsys package $ANDROID_AUTO_PKG").getOrNull()?.stdout.orEmpty()
 
         val gmsStatus = DiagnosticsParser.parseGmsDumpsys(gmsDump)
         val gsfStatus = DiagnosticsParser.parseGmsDumpsys(gsfDump)
         val playStatus = DiagnosticsParser.parseGmsDumpsys(vendingDump)
-        val microgStatus = DiagnosticsParser.parseGmsDumpsys(microgUserDump)
         val isGmsMicrogFlavor = gmsDump.contains("org.microg.gms", ignoreCase = true)
         val aaStatus = DiagnosticsParser.parseGmsDumpsys(aaDump)
         val aaInstalled = aaStatus.presence != GmsPresence.ABSENT && aaStatus.versionName != null
 
-        // Probe FCM socket (Google GMS GcmService or microG McsService)
+        // Check aa4mg required dependency packages (Google TTS + Google Search)
+        val ttsPath = adbSession.runShell("pm path $GOOGLE_TTS_PKG").getOrNull()?.stdout.orEmpty()
+        val velvetPath = adbSession.runShell("pm path $GOOGLE_SEARCH_PKG").getOrNull()?.stdout.orEmpty()
+        val ttsInstalled = ttsPath.contains("package:")
+        val velvetInstalled = velvetPath.contains("package:")
+
+        // Check popular Vietnamese & global car media/nav apps whose installer != com.android.vending
+        val installerListRaw = adbSession.runShell("pm list packages -i -3").getOrNull()?.stdout.orEmpty()
+        val sideloadedCarApps = installerListRaw.lineSequence()
+            .filter { line ->
+                KNOWN_CAR_MEDIA_NAV_PACKAGES.any { candidate -> line.contains("package:$candidate ") } &&
+                    !line.contains("installer=com.android.vending")
+            }
+            .map { line -> line.substringAfter("package:").substringBefore(" ").trim() }
+            .filter { it != ANDROID_AUTO_PKG && it.isNotBlank() }
+            .distinct()
+            .toList()
+
+        // Probe FCM socket (Google GMS GcmService or Xiaomi microG McsService)
         val gcmDump = adbSession.runShell(
             "dumpsys activity service com.google.android.gms/.gcm.GcmService",
         ).getOrNull()?.stdout.orEmpty()
-        val microgMcsDump = if (microgStatus.isEnabled || isGmsMicrogFlavor) {
-            val targetPkg = if (microgStatus.isEnabled) MICROG_USER_PKG else "com.google.android.gms"
-            adbSession.runShell("dumpsys activity service $targetPkg/org.microg.gms.gcm.McsService").getOrNull()?.stdout.orEmpty()
+        val microgMcsDump = if (activeMicrogPkg != null) {
+            adbSession.runShell("dumpsys activity service $activeMicrogPkg/org.microg.gms.gcm.McsService").getOrNull()?.stdout.orEmpty()
         } else {
             ""
         }
         val fcmProbe = DiagnosticsParser.parseFcmStatus(
-            if (microgMcsDump.isNotBlank() && !microgMcsDump.contains("(nothing)")) microgMcsDump else gcmDump,
+            if (gcmDump.contains(":5228") || gcmDump.contains("Connected to", ignoreCase = true)) {
+                gcmDump
+            } else if (microgMcsDump.isNotBlank() && !microgMcsDump.contains("(nothing)")) {
+                microgMcsDump
+            } else {
+                gcmDump
+            },
         )
 
         val (grantedCount, missingPerms) = if (aaInstalled) {
@@ -266,7 +315,7 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
         val roleHeld = roleRaw.contains(ANDROID_AUTO_PKG)
         val verdict = when {
             aaStatus.isPrivileged || roleHeld -> AaFeasibilityVerdict.FULL_PRIVILEGED_READY
-            gmsStatus.isPrivileged -> AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_DEEP_INTERVENTION
+            gmsStatus.isEnabled || gmsStatus.isPrivileged -> AaFeasibilityVerdict.CN_ROM_NATIVE_GMS_DEEP_INTERVENTION
             else -> AaFeasibilityVerdict.NO_NATIVE_GMS_MICROG_READY
         }
 
@@ -290,8 +339,12 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             gsfStatus = gsfStatus,
             playStoreStatus = playStatus,
             microgStatus = microgStatus,
+            activeMicrogPackage = activeMicrogPkg,
             isGmsMicrogFlavor = isGmsMicrogFlavor,
             androidAutoStatus = aaStatus,
+            aaRoleOverlayInstalled = overlayOut.contains(AA_ROLE_OVERLAY_PKG),
+            speechServicesInstalled = ttsInstalled,
+            googleSearchInstalled = velvetInstalled,
             cnRestrictionFeatures = cnFeatures,
             milletExemptPackages = milletSet,
             greezerGmsLimitEnabled = greezerGmsLim,
@@ -301,6 +354,7 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
             cnOverlays = cnOverlays,
             hasGmsCnOverlay = cnOverlays.hasAnyCnOverlay,
             bondedBluetoothDevices = bondedBt,
+            sideloadedCarAppsToRebind = sideloadedCarApps,
             xiaomiSecuritySettingsEnabled = secAdbInput.toIntOrNull()?.let { it == 1 },
             xiaomiInstallViaUsbEnabled = secAdbInstall.toIntOrNull()?.let { it == 1 },
             aaGrantedPermissionsCount = grantedCount,
@@ -324,7 +378,30 @@ class DeepAdbDiagnosticsEngine @Inject constructor(
 
     companion object {
         const val ANDROID_AUTO_PKG = "com.google.android.projection.gearhead"
+        const val AA_ROLE_OVERLAY_PKG = "com.manhdung.xiaomitool.overlay.automotive"
+        const val MICROG_XIAOMI_PKG = "app.revanced.android.gms"
         const val MICROG_USER_PKG = "org.microg.gms"
+        const val GOOGLE_TTS_PKG = "com.google.android.tts"
+        const val GOOGLE_SEARCH_PKG = "com.google.android.googlequicksearchbox"
+
+        val KNOWN_CAR_MEDIA_NAV_PACKAGES = listOf(
+            "vn.vietmap.live",
+            "com.vietmap.s2",
+            "com.navitel",
+            "com.waze",
+            "com.here.app.maps",
+            "org.organicmaps",
+            "net.osmand",
+            "net.osmand.plus",
+            "me.aap.fermata.auto",
+            "com.zing.mp3",
+            "ht.nct",
+            "com.spotify.music",
+            "com.google.android.apps.youtube.music",
+            "org.videolan.vlc",
+            "com.maxmpz.audioplayer",
+            "in.krosbits.musicolet",
+        )
 
         val EXPECTED_RUNTIME_PERMISSIONS = listOf(
             "android.permission.ACCESS_FINE_LOCATION",

@@ -26,6 +26,7 @@
     <string name="diagnostics_pkg_gms">Dịch vụ Google Play (GMS)</string>
     <string name="diagnostics_pkg_gsf">Khung dịch vụ Google (GSF)</string>
     <string name="diagnostics_pkg_playstore">Cửa hàng Google Play</string>
+    <string name="diagnostics_pkg_microg">Xiaomi microG Services</string>
     <string name="diagnostics_pkg_aa">Android Auto</string>
     <string name="diagnostics_pkg_state_sys_enabled">Hệ thống · Đang bật</string>
     <string name="diagnostics_pkg_state_enabled">Đã cài đặt</string>

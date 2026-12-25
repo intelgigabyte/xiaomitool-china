@@ -69,6 +69,35 @@ class DiagnosticsParserTest {
     }
 
     @Test
+    fun recognizesUpdatedSystemAppBackedByProductPrivAppStubAndInstallerOrigin() {
+        val updatedGmsDump = """
+            Packages:
+              Package [com.google.android.gms] (99aabb):
+                codePath=/data/app/~~abc/com.google.android.gms-xyz
+                versionName=25.09.34
+                pkgFlags=[ UPDATED_SYSTEM_APP HAS_CODE PERSISTENT ]
+                installerPackageName=com.android.vending
+                User 0: ceDataInode=123 installed=true hidden=false enabled=1
+            Hidden system packages:
+              Package [com.google.android.gms] (112233):
+                codePath=/product/priv-app/GmsCore
+                pkgFlags=[ SYSTEM HAS_CODE ]
+        """.trimIndent()
+
+        val status = DiagnosticsParser.parseGmsDumpsys(updatedGmsDump)
+        assertEquals(GmsPresence.PRIVILEGED_ENABLED, status.presence)
+        assertTrue(status.isSystem)
+        assertTrue(status.isPrivileged)
+        assertTrue(status.isEnabled)
+        assertEquals("com.android.vending", status.installerPackageName)
+
+        val paths = DiagnosticsParser.parsePmPaths(
+            "package:/data/app/~~abc/base.apk\npackage:/data/app/~~abc/split_config.arm64_v8a.apk\n",
+        )
+        assertEquals(2, paths.size)
+    }
+
+    @Test
     fun parsesAndMergesMilletNoRestrictAllowlistPreservingUserPackages() {
         val existing = "com.tencent.mm, com.android.vending"
         val parsed = DiagnosticsParser.parseMilletNoRestrictList(existing)

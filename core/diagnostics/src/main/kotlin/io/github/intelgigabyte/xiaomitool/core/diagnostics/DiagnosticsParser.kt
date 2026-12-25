@@ -25,6 +25,7 @@ data class GmsPackageStatus(
     val isSystem: Boolean = false,
     val isPrivileged: Boolean = false,
     val isEnabled: Boolean = false,
+    val installerPackageName: String? = null,
 )
 
 data class FcmProbeStatus(
@@ -41,6 +42,7 @@ data class PairedBluetoothDevice(
 data class CnOverlayInspectResult(
     val mutableOverlays: List<String>,
     val staticOverlays: List<String>,
+    val customAutomotiveOverlayActive: Boolean = false,
 ) {
     val hasAnyCnOverlay: Boolean get() = mutableOverlays.isNotEmpty() || staticOverlays.isNotEmpty()
 }
@@ -60,6 +62,8 @@ data class DeviceDiagnosticsReport(
  * `MILLET_NO_RESTRICT_APP`, FCM `GcmService` / microG `McsService`, `cn.google.services`, and Bluetooth CDM.
  */
 object DiagnosticsParser {
+
+    const val CUSTOM_AA_OVERLAY_PKG = "com.manhdung.xiaomitool.overlay.automotive"
 
     fun detectRomVariant(
         regionProp: String?,
@@ -87,8 +91,9 @@ object DiagnosticsParser {
     }
 
     /**
-     * Parses `dumpsys package <pkg>` specifically targeting **`User 0:`** so Xiaomi Dual Apps
-     * (`User 999: ... installed=false enabled=0`) never produces false disabled/hidden results.
+     * Parses `dumpsys package <pkg>` specifically targeting **`User 0:`**, while checking both
+     * active `/data/app` and `Hidden system packages:` (`codePath=/product/priv-app/...`) so
+     * Play-Store-updated privileged GMS packages on HyperOS 2/3 Android 15–17 are never misclassified.
      */
     fun parseGmsDumpsys(dumpsysOutput: String): GmsPackageStatus {
         if (dumpsysOutput.isBlank() ||
@@ -103,6 +108,9 @@ object DiagnosticsParser {
             ?: Regex("""versionName=([^\s]+)""").find(dumpsysOutput)
         val versionName = versionMatch?.groupValues?.getOrNull(1)
 
+        val installerMatch = Regex("""installerPackageName=([^\s]+)""").find(activeSection)
+        val installerPkg = installerMatch?.groupValues?.getOrNull(1)?.takeIf { !it.equals("null", ignoreCase = true) }
+
         val pkgFlagsLine = Regex("""pkgFlags=\[\s*([^\]]+)\s*]""").find(activeSection)
             ?.groupValues?.getOrNull(1)
             ?: Regex("""flags=\[\s*([^\]]+)\s*]""").find(activeSection)?.groupValues?.getOrNull(1)
@@ -111,8 +119,20 @@ object DiagnosticsParser {
             ?.groupValues?.getOrNull(1)
             ?: ""
 
-        val isSystem = pkgFlagsLine.contains("SYSTEM")
-        val isPrivileged = pkgFlagsLine.contains("PRIVILEGED") || privateFlagsLine.contains("PRIVILEGED")
+        // Check full dumpsysOutput for /priv-app/ so updated system apps (UPDATED_SYSTEM_APP in /data/app
+        // backed by a factory /product/priv-app stub) retain isSystem=true and isPrivileged=true!
+        val hasPrivAppCodePath = dumpsysOutput.contains("/priv-app/", ignoreCase = true)
+        val hasSystemCodePath = hasPrivAppCodePath ||
+            dumpsysOutput.contains("codePath=/system/", ignoreCase = true) ||
+            dumpsysOutput.contains("codePath=/product/", ignoreCase = true) ||
+            dumpsysOutput.contains("codePath=/system_ext/", ignoreCase = true)
+
+        val isSystem = pkgFlagsLine.contains("SYSTEM") ||
+            pkgFlagsLine.contains("UPDATED_SYSTEM_APP") ||
+            hasSystemCodePath
+        val isPrivileged = pkgFlagsLine.contains("PRIVILEGED") ||
+            privateFlagsLine.contains("PRIVILEGED") ||
+            hasPrivAppCodePath
 
         val user0Line = Regex("""(?m)^\s*User 0:.*$""").find(activeSection)?.value
         val targetUserScope = user0Line ?: activeSection
@@ -141,12 +161,23 @@ object DiagnosticsParser {
             isSystem = isSystem,
             isPrivileged = isPrivileged,
             isEnabled = isEnabled,
+            installerPackageName = installerPkg,
         )
     }
 
     /**
-     * Parses package UID (`appId=10xxx` or `userId=10xxx`) from `dumpsys package <pkg>` for `cmd netpolicy`.
+     * Extracts all on-device `.apk` paths (`base.apk` + `split_*.apk`) from `pm path <pkg>`.
      */
+    fun parsePmPaths(pmPathOutput: String): List<String> {
+        if (pmPathOutput.isBlank()) return emptyList()
+        return pmPathOutput.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("package:") && it.endsWith(".apk") }
+            .map { it.removePrefix("package:").trim() }
+            .filter { it.startsWith("/") && !it.contains("'") && !it.contains("\"") }
+            .toList()
+    }
+
     fun parsePackageUid(dumpsysOutput: String): Int? {
         val match = Regex("""(?:appId|userId)=(\d{4,6})""").find(dumpsysOutput)
         return match?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -163,9 +194,6 @@ object DiagnosticsParser {
         }
     }
 
-    /**
-     * Parses Xiaomi HyperOS `settings get system MILLET_NO_RESTRICT_APP` comma-separated allowlist.
-     */
     fun parseMilletNoRestrictList(rawSetting: String): Set<String> {
         val trimmed = rawSetting.trim()
         if (trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)) {
@@ -177,9 +205,6 @@ object DiagnosticsParser {
             .toCollection(LinkedHashSet())
     }
 
-    /**
-     * Preserves all user-configured packages in `MILLET_NO_RESTRICT_APP` while appending missing [requiredPackages].
-     */
     fun mergeMilletNoRestrictList(rawCurrent: String, requiredPackages: List<String>): String {
         val merged = LinkedHashSet(parseMilletNoRestrictList(rawCurrent))
         requiredPackages.forEach { pkg ->
@@ -189,9 +214,6 @@ object DiagnosticsParser {
         return merged.joinToString(",")
     }
 
-    /**
-     * Parses Xiaomi `dumpsys greezer` for `mGmsLimitEnabled` (`ImmobulusMode` GMS freeze controller).
-     */
     fun parseGreezerGmsLimitEnabled(greezerDump: String): Boolean? {
         if (greezerDump.isBlank()) return null
         val match = Regex("""mGmsLimitEnabled\s*=\s*(true|false)""", RegexOption.IGNORE_CASE).find(greezerDump)
@@ -199,10 +221,6 @@ object DiagnosticsParser {
         return match.groupValues[1].equals("true", ignoreCase = true)
     }
 
-    /**
-     * Parses live FCM / MCS socket state from `dumpsys activity service com.google.android.gms/.gcm.GcmService`
-     * or `org.microg.gms/.gcm.McsService`.
-     */
     fun parseFcmStatus(gcmServiceDump: String): FcmProbeStatus {
         if (gcmServiceDump.isBlank() || gcmServiceDump.contains("(nothing)", ignoreCase = true)) {
             return FcmProbeStatus(connected = false, endpointSummary = "FCM service inactive")
@@ -237,9 +255,6 @@ object DiagnosticsParser {
         )
     }
 
-    /**
-     * Extracts China-specific GMS restriction feature flags (`cn.google.services`, `SERVICES_RESTRICTED`).
-     */
     fun parseCnGoogleRestrictionFeatures(pmFeaturesOutput: String): List<String> {
         if (pmFeaturesOutput.isBlank()) return emptyList()
         return pmFeaturesOutput.lineSequence()
@@ -253,16 +268,17 @@ object DiagnosticsParser {
             .toList()
     }
 
-    /**
-     * Separates CN GMS overlays from `cmd overlay list` into mutable (`[x]`/`[ ]`) vs static (`---`).
-     */
     fun parseCnOverlays(overlayListOutput: String): CnOverlayInspectResult {
-        if (overlayListOutput.isBlank()) return CnOverlayInspectResult(emptyList(), emptyList())
+        if (overlayListOutput.isBlank()) return CnOverlayInspectResult(emptyList(), emptyList(), false)
         val mutable = mutableListOf<String>()
         val statics = mutableListOf<String>()
+        var customActive = false
 
         overlayListOutput.lineSequence().forEach { rawLine ->
             val line = rawLine.trim()
+            if (line.contains(CUSTOM_AA_OVERLAY_PKG, ignoreCase = true) && line.startsWith("[x]")) {
+                customActive = true
+            }
             if (line.contains("GmsCn", ignoreCase = true) ||
                 line.contains("cn.google", ignoreCase = true) ||
                 line.contains("google.cn", ignoreCase = true)
@@ -280,12 +296,10 @@ object DiagnosticsParser {
         return CnOverlayInspectResult(
             mutableOverlays = mutable.distinct(),
             staticOverlays = statics.distinct(),
+            customAutomotiveOverlayActive = customActive,
         )
     }
 
-    /**
-     * Parses bonded Bluetooth devices (`MAC + Name`) from `dumpsys bluetooth_manager` for CompanionDevice association.
-     */
     fun parseBondedBluetoothDevices(bluetoothDump: String): List<PairedBluetoothDevice> {
         if (bluetoothDump.isBlank()) return emptyList()
         val bondedSection = bluetoothDump.substringAfter("Bonded devices:", bluetoothDump)
