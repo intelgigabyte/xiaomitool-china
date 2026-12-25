@@ -30,23 +30,20 @@ class PackageVerifierTest {
     }
 
     @Test
-    fun parsesMicrogGithubReleaseAssetsJson() {
+    fun parsesXiaomiMicrogGithubReleaseAssetsJson() {
         val sampleJson = """
             {
-              "tag_name": "v0.3.19.252432",
+              "tag_name": "v0.3.13.2.250932",
               "assets": [
-                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.android.vending-85222538-hw.apk"},
-                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.google.android.gms-252432038-hw.apk"},
-                {"browser_download_url": "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/org.microg.gms-252432038-user.apk"}
+                {"browser_download_url": "https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-hw-signed.apk"},
+                {"browser_download_url": "https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-signed.apk"}
               ]
             }
         """.trimIndent()
 
         val parsed = MicrogReleaseInstaller.parseReleaseJson(sampleJson)
         assertNotNull(parsed)
-        assertEquals("v0.3.19.252432", parsed!!.tagName)
-        assertTrue(parsed.userGmsUrl.endsWith("-user.apk"))
-        assertTrue(parsed.hwGmsUrl.endsWith("-hw.apk"))
-        assertTrue(parsed.hwVendingUrl.contains("com.android.vending-"))
+        assertEquals("v0.3.13.2.250932", parsed!!.tagName)
+        assertTrue(parsed.xiaomiHwGmsUrl.contains("-hw-signed.apk"))
     }
 }

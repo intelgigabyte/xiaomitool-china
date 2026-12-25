@@ -57,6 +57,37 @@ class ApkSessionInstaller @Inject constructor(
 
     private fun stageDir(): File = File(context.cacheDir, "installer_stage").apply { mkdirs() }
 
+    fun hasBundledAsset(assetPath: String): Boolean {
+        return runCatching {
+            context.assets.open(assetPath).use { true }
+        }.getOrDefault(false)
+    }
+
+    suspend fun stageFromBundledAsset(
+        assetPath: String,
+        onStatus: (String) -> Unit = {},
+    ): Result<List<StagedApkInfo>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = stageDir()
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+            val fileName = assetPath.substringAfterLast('/').ifBlank { "bundled_payload.apk" }
+            val outFile = File(dir, fileName)
+            onStatus("Extracting bundled $fileName…")
+            context.assets.open(assetPath).use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (n > 0) output.write(buf, 0, n)
+                    }
+                    output.flush()
+                }
+            }
+            listOf(inspectApkFile(outFile))
+        }
+    }
+
     suspend fun stageFromUris(uris: List<Uri>): Result<List<StagedApkInfo>> = withContext(Dispatchers.IO) {
         runCatching {
             require(uris.isNotEmpty()) { "No APK files selected." }
@@ -193,13 +224,15 @@ class ApkSessionInstaller @Inject constructor(
             }
 
             onStatus("Creating package install session (installer=$installerPackage)…")
-            var createRes = adbSession.runShell("pm install-create -r -d -i $installerPackage").getOrThrow()
+            val createCmdPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                "pm install-create -r -d --bypass-low-target-sdk-block -i $installerPackage"
+            } else {
+                "pm install-create -r -d -i $installerPackage"
+            }
+            var createRes = adbSession.runShell(createCmdPrimary).getOrThrow()
             var sessionId = parseSessionId(createRes.stdout)
             if (sessionId == null) {
-                // Retry with --bypass-low-target-sdk-block on Android 14/15 if needed
-                createRes = adbSession.runShell(
-                    "pm install-create -r -d --bypass-low-target-sdk-block -i $installerPackage",
-                ).getOrThrow()
+                createRes = adbSession.runShell("pm install-create -r -d -i $installerPackage").getOrThrow()
                 sessionId = parseSessionId(createRes.stdout)
             }
             if (sessionId == null) {

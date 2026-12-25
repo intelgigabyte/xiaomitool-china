@@ -10,35 +10,37 @@ import javax.inject.Singleton
 
 enum class MicrogInstallFlavor {
     /**
-     * `org.microg.gms` (`-user.apk`): coexists cleanly on unrooted Xiaomi/Redmi China ROMs where
-     * `/product/priv-app/GmsCore` is already preloaded and signature-locked to Google's certificate.
+     * `app.revanced.android.gms` (`-hw-signed.apk`, Xiaomi/Huawei-compatible Apache-2.0 microG build,
+     * same package lineage as `Chokage/MicroG-Xiaomi` & `ReVanced/GmsCore`):
+     * Bundled offline inside `assets/payloads/microg-xiaomi-gmscore.apk` so it installs in 1 tap
+     * with ZERO `INSTALL_FAILED_UID_CHANGED` or Google certificate conflict on Xiaomi China ROMs!
      */
-    USER_SIDE_BY_SIDE,
+    XIAOMI_BUNDLED_SIDE_BY_SIDE,
 
     /**
-     * `com.google.android.gms` + `com.android.vending` (`-hw.apk`, includes `PlayGearheadService`):
-     * installs directly on China ROMs that do NOT have a factory Google-signed `GmsCore` stub.
+     * `org.microg.gms` (`-user.apk` from `microg/GmsCore`): online side-by-side alternative.
      */
-    FULL_REPLACEMENT_HW,
+    UPSTREAM_USER_ONLINE,
 }
 
 data class MicrogReleaseAssetSet(
     val tagName: String,
+    val xiaomiHwGmsUrl: String,
     val userGmsUrl: String,
-    val hwGmsUrl: String,
-    val hwVendingUrl: String,
 )
 
 data class MicrogInstallResult(
     val flavor: MicrogInstallFlavor,
     val versionTag: String,
     val installedPackages: List<String>,
+    val installedFromBundledAsset: Boolean,
     val requiresInstallViaUsbToggle: Boolean = false,
 )
 
 /**
- * Fetches official `microg/GmsCore` Apache-2.0 releases from GitHub and installs the appropriate
- * non-root package set via Shizuku or Wireless ADB (`pm install-create -i com.android.vending`).
+ * Installs Xiaomi-compatible microG Services (`app.revanced.android.gms`) and clean-room embedded
+ * helper APKs (`xiaomitool-aa-role-overlay.apk`, `xiaomitool-tts-stub.apk`, `xiaomitool-velvet-stub.apk`)
+ * directly from bundled APK assets (offline-first!) or official GitHub Releases via Shizuku / Wireless ADB.
  */
 @Singleton
 class MicrogReleaseInstaller @Inject constructor(
@@ -52,10 +54,98 @@ class MicrogReleaseInstaller @Inject constructor(
             .build()
     }
 
-    suspend fun resolveLatestRelease(): MicrogReleaseAssetSet = withContext(Dispatchers.IO) {
+    fun isXiaomiMicrogBundledOffline(): Boolean =
+        apkInstaller.hasBundledAsset(ASSET_MICROG_XIAOMI)
+
+    fun isAutomotiveOverlayBundled(): Boolean =
+        apkInstaller.hasBundledAsset(ASSET_AA_ROLE_OVERLAY)
+
+    /**
+     * Installs Xiaomi-compatible microG (`app.revanced.android.gms`), preferring the verified
+     * offline payload bundled inside `assets/payloads/microg-xiaomi-gmscore.apk`.
+     */
+    suspend fun installXiaomiMicrog(
+        preferBundledOffline: Boolean = true,
+        onStatus: (String) -> Unit = {},
+    ): Result<MicrogInstallResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (preferBundledOffline && apkInstaller.hasBundledAsset(ASSET_MICROG_XIAOMI)) {
+                val staged = apkInstaller.stageFromBundledAsset(ASSET_MICROG_XIAOMI, onStatus).getOrThrow()
+                val version = staged.firstOrNull()?.versionName ?: BUNDLED_MICROG_VERSION
+                onStatus("Installing bundled Xiaomi microG ($version) via Shizuku / ADB…")
+                val outcome = apkInstaller.installViaAdb(
+                    apks = staged,
+                    installerPackage = "com.android.vending",
+                    onStatus = onStatus,
+                ).getOrThrow()
+
+                return@runCatching MicrogInstallResult(
+                    flavor = MicrogInstallFlavor.XIAOMI_BUNDLED_SIDE_BY_SIDE,
+                    versionTag = version,
+                    installedPackages = outcome.installedPackageNames.ifEmpty { listOf(XIAOMI_MICROG_PKG) },
+                    installedFromBundledAsset = true,
+                    requiresInstallViaUsbToggle = outcome.requiresInstallViaUsbToggle,
+                )
+            }
+
+            // Online fallback if running from a stripped debug build without bundled assets
+            onStatus("Fetching latest Xiaomi-compatible microG release…")
+            val release = resolveLatestXiaomiRelease()
+            val staged = apkInstaller.downloadAndStage(
+                url = release.xiaomiHwGmsUrl,
+                onProgress = { readBytes, totalBytes ->
+                    val mb = readBytes / (1024 * 1024)
+                    if (totalBytes > 0) {
+                        val pct = (readBytes * 100 / totalBytes).coerceIn(0, 100)
+                        onStatus("Downloading Xiaomi microG: $pct% (${mb}MB)")
+                    } else {
+                        onStatus("Downloading Xiaomi microG: ${mb}MB…")
+                    }
+                },
+            ).getOrThrow()
+
+            onStatus("Installing Xiaomi microG (${release.tagName}) via Shizuku / ADB…")
+            val outcome = apkInstaller.installViaAdb(
+                apks = staged,
+                installerPackage = "com.android.vending",
+                onStatus = onStatus,
+            ).getOrThrow()
+
+            MicrogInstallResult(
+                flavor = MicrogInstallFlavor.XIAOMI_BUNDLED_SIDE_BY_SIDE,
+                versionTag = release.tagName,
+                installedPackages = outcome.installedPackageNames.ifEmpty { listOf(XIAOMI_MICROG_PKG) },
+                installedFromBundledAsset = false,
+                requiresInstallViaUsbToggle = outcome.requiresInstallViaUsbToggle,
+            )
+        }
+    }
+
+    /**
+     * Installs one of our clean-room compiled helper APKs (`xiaomitool-aa-role-overlay.apk`,
+     * `xiaomitool-tts-stub.apk`, or `xiaomitool-velvet-stub.apk`) from bundled `assets/payloads/`.
+     */
+    suspend fun installBundledHelperApk(
+        assetPath: String,
+        onStatus: (String) -> Unit = {},
+    ): Result<InstallOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(apkInstaller.hasBundledAsset(assetPath)) {
+                "Bundled payload not found in APK assets: $assetPath"
+            }
+            val staged = apkInstaller.stageFromBundledAsset(assetPath, onStatus).getOrThrow()
+            apkInstaller.installViaAdb(
+                apks = staged,
+                installerPackage = "com.android.vending",
+                onStatus = onStatus,
+            ).getOrThrow()
+        }
+    }
+
+    suspend fun resolveLatestXiaomiRelease(): MicrogReleaseAssetSet = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder()
-                .url(GITHUB_LATEST_RELEASE_API)
+                .url(REVANCED_GMSCORE_LATEST_API)
                 .header("Accept", "application/vnd.github+json")
                 .build()
             httpClient.newCall(req).execute().use { resp ->
@@ -66,77 +156,23 @@ class MicrogReleaseInstaller @Inject constructor(
         }.getOrDefault(FALLBACK_RELEASE)
     }
 
-    suspend fun downloadAndInstallMicrog(
-        flavor: MicrogInstallFlavor,
-        onStatus: (String) -> Unit = {},
-    ): Result<MicrogInstallResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            onStatus("Checking latest official microG release…")
-            val release = resolveLatestRelease()
-            val urlsToInstall = when (flavor) {
-                MicrogInstallFlavor.USER_SIDE_BY_SIDE -> listOf("microG Services (user)" to release.userGmsUrl)
-                MicrogInstallFlavor.FULL_REPLACEMENT_HW -> listOf(
-                    "microG GmsCore (hw)" to release.hwGmsUrl,
-                    "microG Companion / PlayGearheadService (hw)" to release.hwVendingUrl,
-                )
-            }
-
-            val installedPkgs = mutableListOf<String>()
-            for ((label, url) in urlsToInstall) {
-                onStatus("Downloading $label (${release.tagName})…")
-                val staged = apkInstaller.downloadAndStage(
-                    url = url,
-                    onProgress = { readBytes, totalBytes ->
-                        val mb = readBytes / (1024 * 1024)
-                        if (totalBytes > 0) {
-                            val pct = (readBytes * 100 / totalBytes).coerceIn(0, 100)
-                            onStatus("Downloading $label: $pct% (${mb}MB)")
-                        } else {
-                            onStatus("Downloading $label: ${mb}MB…")
-                        }
-                    },
-                ).getOrThrow()
-
-                onStatus("Installing $label via Shizuku / ADB…")
-                val outcome = apkInstaller.installViaAdb(
-                    apks = staged,
-                    installerPackage = "com.android.vending",
-                    onStatus = onStatus,
-                ).getOrThrow()
-
-                if (outcome.requiresInstallViaUsbToggle) {
-                    return@runCatching MicrogInstallResult(
-                        flavor = flavor,
-                        versionTag = release.tagName,
-                        installedPackages = installedPkgs,
-                        requiresInstallViaUsbToggle = true,
-                    )
-                }
-                installedPkgs.addAll(outcome.installedPackageNames)
-            }
-
-            MicrogInstallResult(
-                flavor = flavor,
-                versionTag = release.tagName,
-                installedPackages = installedPkgs.distinct(),
-                requiresInstallViaUsbToggle = false,
-            )
-        }
-    }
-
     companion object {
-        private const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/microg/GmsCore/releases/latest"
+        const val XIAOMI_MICROG_PKG = "app.revanced.android.gms"
+        const val BUNDLED_MICROG_VERSION = "0.3.13.2.250932-hw"
+
+        const val ASSET_MICROG_XIAOMI = "payloads/microg-xiaomi-gmscore.apk"
+        const val ASSET_AA_ROLE_OVERLAY = "payloads/xiaomitool-aa-role-overlay.apk"
+        const val ASSET_TTS_STUB = "payloads/xiaomitool-tts-stub.apk"
+        const val ASSET_VELVET_STUB = "payloads/xiaomitool-velvet-stub.apk"
+
+        private const val REVANCED_GMSCORE_LATEST_API = "https://api.github.com/repos/ReVanced/GmsCore/releases/latest"
 
         val FALLBACK_RELEASE = MicrogReleaseAssetSet(
-            tagName = "v0.3.19.252432",
+            tagName = "v0.3.13.2.250932",
+            xiaomiHwGmsUrl = "https://github.com/ReVanced/GmsCore/releases/download/v0.3.13.2.250932/app.revanced.android.gms-250932004-hw-signed.apk",
             userGmsUrl = "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/org.microg.gms-252432038-user.apk",
-            hwGmsUrl = "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.google.android.gms-252432038-hw.apk",
-            hwVendingUrl = "https://github.com/microg/GmsCore/releases/download/v0.3.19.252432/com.android.vending-85222538-hw.apk",
         )
 
-        /**
-         * Pure-Kotlin parser for GitHub Releases JSON (JVM unit-test safe without Android `org.json` stubs).
-         */
         fun parseReleaseJson(json: String): MicrogReleaseAssetSet? {
             if (json.isBlank()) return null
             val tag = Regex(""""tag_name"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.getOrNull(1)
@@ -144,15 +180,13 @@ class MicrogReleaseInstaller @Inject constructor(
             val urls = Regex(""""browser_download_url"\s*:\s*"(https://[^"]+\.apk)"""").findAll(json)
                 .map { it.groupValues[1] }
                 .toList()
-            val userUrl = urls.firstOrNull { it.contains("org.microg.gms-") && it.endsWith("-user.apk") }
-            val hwGmsUrl = urls.firstOrNull { it.contains("com.google.android.gms-") && it.endsWith("-hw.apk") }
-            val hwVendUrl = urls.firstOrNull { it.contains("com.android.vending-") && it.endsWith("-hw.apk") }
-            if (userUrl == null || hwGmsUrl == null || hwVendUrl == null) return null
+            val hwUrl = urls.firstOrNull { it.contains("app.revanced.android.gms-") && it.contains("-hw") }
+                ?: urls.firstOrNull { it.contains("app.revanced.android.gms-") }
+                ?: return null
             return MicrogReleaseAssetSet(
                 tagName = tag,
-                userGmsUrl = userUrl,
-                hwGmsUrl = hwGmsUrl,
-                hwVendingUrl = hwVendUrl,
+                xiaomiHwGmsUrl = hwUrl,
+                userGmsUrl = FALLBACK_RELEASE.userGmsUrl,
             )
         }
     }
