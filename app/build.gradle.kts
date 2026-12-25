@@ -177,6 +177,9 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":feature:setup"))
 
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)

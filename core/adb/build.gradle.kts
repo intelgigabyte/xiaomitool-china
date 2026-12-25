@@ -24,10 +24,13 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:server"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.libadb.android)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(libs.conscrypt.android)
     implementation(libs.bouncycastle.bcpkix)
     implementation(libs.hilt.android)

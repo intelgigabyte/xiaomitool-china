@@ -10,8 +10,26 @@ object AdbMdnsServices {
     const val CONNECT_SERVICE_TYPE = "_adb-tls-connect._tcp"
 }
 
+enum class PrivilegeBackend {
+    NONE,
+    SHIZUKU_BINDER,
+    WIRELESS_ADB,
+}
+
+sealed interface ShizukuStatus {
+    data object NotInstalled : ShizukuStatus
+    data object InstalledNotRunning : ShizukuStatus
+    data object PermissionRequired : ShizukuStatus
+    data class ReadyToBind(val serverUid: Int) : ShizukuStatus
+    data class Bound(
+        val uid: Int,
+        val fcmGuardActive: Boolean,
+        val guardRepairCount: Int,
+    ) : ShizukuStatus
+}
+
 /**
- * Single executed ADB shell command log entry for the live diagnostics console.
+ * Single executed ADB / Shizuku shell command log entry for the live diagnostics console.
  */
 data class AdbCommandLog(
     val timestampMs: Long,
@@ -22,7 +40,7 @@ data class AdbCommandLog(
 )
 
 /**
- * Result of executing an ADB shell command with exit code and captured output.
+ * Result of executing an ADB or Shizuku shell command with exit code and captured output.
  */
 data class ShellResult(
     val command: String,
@@ -83,7 +101,13 @@ sealed interface AdbConnectionState {
     data object PairingListening : AdbConnectionState
     data class PairingFound(val host: String, val port: Int) : AdbConnectionState
     data object Connecting : AdbConnectionState
-    data class Connected(val host: String, val port: Int, val shellUid: Int, val idSummary: String) : AdbConnectionState
+    data class Connected(
+        val host: String,
+        val port: Int,
+        val shellUid: Int,
+        val idSummary: String,
+        val backend: PrivilegeBackend = PrivilegeBackend.WIRELESS_ADB,
+    ) : AdbConnectionState
     data class Error(val reason: String, val requiresSecuritySettings: Boolean = false) : AdbConnectionState
 }
 
