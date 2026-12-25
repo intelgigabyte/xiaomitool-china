@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **USB AOA ("No installed apps work with this USB accessory"), Non-Root GMS Phenotype CDM Role Bypass & Overlay Cleanup:**
+  - Enabled Android Auto's manifest-disabled `com.google.android.apps.auto.carservice.gmscorecompat.FirstActivityImpl` (`USB_ACCESSORY_ATTACHED` + `START_DUPLEX`), `CarUsbReceiver`, `CarUsbReceiverTPlus`, and wireless startup components via `pm enable --user 0` (plus automatic 15s self-healing in `MilletGuardRunner`), fixing Android's `"No installed apps work with this USB accessory"` dialog and `:5277 -> START_DUPLEX` drops on China ROMs.
+  - Added non-root GMS Phenotype flag override injection (`com.google.android.gms.phenotype.FLAG_OVERRIDE --ez commit true` via `FlagOverrideReceiver`) setting `CompanionDeviceManager__integration_enabled=false` when Mainline `PermissionController` blocks `SYSTEM_AUTOMOTIVE_PROJECTION` (`systemOnly="true"`), plus `AudioPolicy__use_single_channel_capture=true`, `UsbBabysitterFeature__handle_accessory_model_android=true`, and `aa4mg` app-validation bypass flags.
+  - Unlocked Xiaomi HyperOS custom AppOps `10020` (Show on Lockscreen) and `10021` (`OP_BACKGROUND_START_ACTIVITY` / Background Pop-up) alongside `PROJECT_MEDIA` and `ACTIVATE_VPN` for Android Auto, GMS, and installed HeadUnit receiver apps (`Open Headunit`, `Headunit Reloaded`), and removed unmountable `/data/app` `android` RRO `cmd overlay enable` calls that triggered `OverlayManagerService` `SecurityException: commit failed`.
+  - Added 1-tap `.txt` log file export on the live Shizuku/ADB console and live `USB AOA (FirstActivity)`, `BG10021`, and `5277` Head Unit Server telemetry in Step 4.
+
 ### Added
 - **Bundled Offline Xiaomi microG, Clean-Room AA Role Overlay & Dependency Stubs:**
   - Reverse-engineered `AARoleFix`, `aa4mg`, and `MicroG-Xiaomi` into a 100% non-root `uid=2000` architecture: added `prepareBundledPayloads` Gradle build pipeline that compiles clean-room signed APKs (`xiaomitool-aa-role-overlay.apk`, `xiaomitool-tts-stub.apk`, `xiaomitool-velvet-stub.apk`) from XML sources in `payloads/` via `aapt2` + `apksigner` and bundles SHA-256-verified Apache-2.0 Xiaomi-compatible microG (`app.revanced.android.gms` `v0.3.13.2.250932-hw`) into `assets/payloads/` for 100% offline installation with zero `INSTALL_FAILED_UID_CHANGED` conflict.
