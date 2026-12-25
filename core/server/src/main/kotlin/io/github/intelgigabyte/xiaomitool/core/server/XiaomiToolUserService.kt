@@ -15,13 +15,6 @@ import kotlin.system.exitProcess
 
 /**
  * Real privileged `uid=2000` (or `uid=0` on Sui) Binder service launched via Shizuku `UserService`.
- *
- * Capabilities:
- * 1. Low-latency shell command execution with exit-code framing (no loopback TCP socket needed).
- * 2. Direct binary file chunk writing into `/data/local/tmp` for split-APK and microG installations.
- * 3. Persistent HyperOS China Millet/Greezer Watchdog: monitors `Settings.System` `MILLET_NO_RESTRICT_APP`
- *    and immediately restores GMS, Play Store, microG, Google Maps, and Android Auto whenever Xiaomi's
- *    `PowerKeeper` overwrites the exemption list, while keeping `dumpsys greezer IM GMS disable` active.
  */
 @Keep
 class XiaomiToolUserService : IXiaomiToolService.Stub {
@@ -114,9 +107,12 @@ class XiaomiToolUserService : IXiaomiToolService.Stub {
     @Synchronized
     private fun startWatchdog() {
         guardFuture?.cancel(false)
-        // Run an immediate enforcement pass + periodic check every 15 seconds
         guardFuture = scheduler.scheduleWithFixedDelay(
-            { runCatching { enforceMilletAndGreezerOnce() } },
+            {
+                if (guardActive.get() && MilletGuardRunner.enforceOnce(watchedPackages)) {
+                    repairCounter.incrementAndGet()
+                }
+            },
             0L,
             15L,
             TimeUnit.SECONDS,
@@ -130,9 +126,30 @@ class XiaomiToolUserService : IXiaomiToolService.Stub {
         guardFuture = null
     }
 
-    private fun enforceMilletAndGreezerOnce() {
-        if (!guardActive.get()) return
+    companion object {
+        private const val EXIT_CODE_MARKER = "__XT_EC__:"
+        private val VALID_PKG_REGEX = Regex("""^[A-Za-z0-9._]+$""")
 
+        val DEFAULT_PROTECTED_PACKAGES = listOf(
+            "com.google.android.gms",
+            "com.google.android.gsf",
+            "com.android.vending",
+            "com.google.android.projection.gearhead",
+            "com.google.android.apps.maps",
+            "app.revanced.android.gms",
+            "org.microg.gms",
+        )
+    }
+}
+
+/**
+ * Shared `uid=2000` HyperOS China Millet / Greezer anti-freeze enforcer used by both
+ * [XiaomiToolUserService] (Shizuku) and [XiaomiToolStandaloneDaemon] (Wireless ADB `app_process`).
+ */
+internal object MilletGuardRunner {
+
+    fun enforceOnce(watchedPackages: List<String>): Boolean {
+        var repaired = false
         val rawCurrent = runRawShell("settings get system MILLET_NO_RESTRICT_APP").trim()
         val existingItems = if (rawCurrent.isEmpty() || rawCurrent.equals("null", ignoreCase = true)) {
             emptyList()
@@ -154,43 +171,30 @@ class XiaomiToolUserService : IXiaomiToolService.Stub {
         if (missingAny) {
             val joined = merged.joinToString(",")
             runRawShell("settings put system MILLET_NO_RESTRICT_APP '$joined'")
-            repairCounter.incrementAndGet()
+            repaired = true
         }
 
-        // Check if Xiaomi Greezer re-enabled its China GMS freeze limiter
+        // Only disable Greezer GMS limit if Greezer actually exposes mGmsLimitEnabled=true on this ROM
         val greezerDump = runRawShell("dumpsys greezer")
         if (greezerDump.contains("mGmsLimitEnabled=true", ignoreCase = true) ||
             greezerDump.contains("mGmsLimitEnabled = true", ignoreCase = true)
         ) {
             runRawShell("dumpsys greezer IM GMS disable")
-            repairCounter.incrementAndGet()
+            repaired = true
         }
+        return repaired
     }
 
-    private fun runRawShell(cmd: String): String {
+    fun runRawShell(cmd: String): String {
         return try {
             val proc = ProcessBuilder("sh", "-c", cmd)
                 .redirectErrorStream(true)
                 .start()
             val text = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            proc.waitFor(10, TimeUnit.SECONDS)
+            proc.waitFor(8, TimeUnit.SECONDS)
             text
         } catch (_: Throwable) {
             ""
         }
-    }
-
-    companion object {
-        private const val EXIT_CODE_MARKER = "__XT_EC__:"
-        private val VALID_PKG_REGEX = Regex("""^[A-Za-z0-9._]+$""")
-
-        val DEFAULT_PROTECTED_PACKAGES = listOf(
-            "com.google.android.gms",
-            "com.google.android.gsf",
-            "com.android.vending",
-            "com.google.android.projection.gearhead",
-            "com.google.android.apps.maps",
-            "org.microg.gms",
-        )
     }
 }
