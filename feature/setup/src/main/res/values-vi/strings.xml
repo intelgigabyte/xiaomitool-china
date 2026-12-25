@@ -2,23 +2,36 @@
 <resources>
     <string name="cc_title">Trung tâm điều khiển</string>
 
-    <string name="cc_adb_disconnected">ADB chưa nối</string>
+    <string name="cc_adb_disconnected">Chưa kết nối</string>
     <string name="cc_adb_listening">Đang dò cổng…</string>
     <string name="cc_adb_pairing_found">Thấy cổng %1$d</string>
     <string name="cc_adb_connecting">Đang kết nối…</string>
     <string name="cc_adb_connected">ADB uid=%1$d</string>
-    <string name="cc_adb_error">Lỗi ADB</string>
+    <string name="cc_shizuku_connected">SHIZUKU uid=%1$d</string>
+    <string name="cc_adb_error">Lỗi kết nối</string>
 
-    <string name="cc_step1_title">Kết nối Wireless ADB</string>
-    <string name="cc_step1_connected_summary">Đã kết nối %1$s:%2$d với quyền shell uid=%3$d.</string>
+    <string name="cc_step1_title">Kết nối Shizuku hoặc Wireless ADB (Không Root)</string>
+    <string name="cc_step1_connected_summary">Đang chạy phiên đặc quyền qua %1$s (uid=%2$d).</string>
+
+    <string name="cc_shizuku_panel_title">Cầu nối Shizuku (RikkaApps/Shizuku)</string>
+    <string name="cc_shizuku_ready_desc">Shizuku đang hoạt động! Kết nối 1 chạm để chạy tiến trình uid=2000 và Watchdog chống HyperOS đóng băng FCM mà không cần ghép nối lại ADB.</string>
+    <string name="cc_shizuku_not_running_desc">Máy đã cài Shizuku nhưng dịch vụ chưa chạy. Nhấn Mở Shizuku để khởi động, hoặc dùng Wireless ADB tích hợp bên dưới.</string>
+    <string name="cc_shizuku_missing_desc">Cài thêm Shizuku nếu muốn giữ tiến trình bảo vệ FCM chạy ngầm bền bỉ, hoặc dùng ngay Wireless ADB bên dưới.</string>
+    <string name="cc_shizuku_watchdog_title">Daemon Bảo vệ ngầm Millet / Greezer FCM</string>
+    <string name="cc_shizuku_watchdog_desc">Tự động khôi phục MILLET_NO_RESTRICT_APP mỗi khi PowerKeeper của HyperOS ghi đè (đã sửa: %1$d lần).</string>
+    <string name="cc_btn_connect_shizuku">Kết nối qua Shizuku (1 chạm)</string>
+    <string name="cc_btn_open_shizuku">Mở ứng dụng Shizuku</string>
+    <string name="cc_btn_get_shizuku">Tải Shizuku</string>
+
+    <string name="cc_wireless_adb_section_toggle">Wireless ADB tích hợp sẵn trên máy</string>
     <string name="cc_toggle_dev">Nhà phát triển</string>
     <string name="cc_toggle_usb">Gỡ lỗi USB</string>
     <string name="cc_toggle_wifi_dbg">ADB không dây</string>
     <string name="cc_toggle_wifi">Wi-Fi</string>
     <string name="cc_state_on">BẬT</string>
     <string name="cc_state_off">TẮT</string>
-    <string name="cc_xiaomi_security_hint">1. Trong Tùy chọn nhà phát triển, bật Gỡ lỗi không dây, Cài đặt qua USB và Gỡ lỗi USB (Cài đặt bảo mật) (cần tài khoản Mi + lắp SIM).\n2. Nhấn Ghép nối ADB bên dưới -> chọn "Ghép nối thiết bị bằng mã ghép nối" -> nhập mã 6 số ngay trên thanh thông báo.</string>
-    <string name="cc_xiaomi_security_blocked_warn">Chú ý: Mục "Gỡ lỗi USB (Cài đặt bảo mật)" đang TẮT. Hãy bật mục này trong Tùy chọn nhà phát triển để ADB cấp được quyền hệ thống.</string>
+    <string name="cc_xiaomi_security_hint">1. Trong Tùy chọn nhà phát triển, bật Gỡ lỗi không dây, Cài đặt qua USB và Gỡ lỗi USB (Cài đặt bảo mật) (cần tài khoản Mi + SIM).\n2. Nhấn Ghép nối ADB -> chọn "Ghép nối thiết bị bằng mã ghép nối" -> nhập mã 6 số ngay trên thanh thông báo.</string>
+    <string name="cc_xiaomi_security_blocked_warn">Chú ý: Mục "Gỡ lỗi USB (Cài đặt bảo mật)" đang TẮT. Hãy bật mục này trong Tùy chọn nhà phát triển để Shizuku/ADB can thiệp được hệ thống.</string>
     <string name="cc_btn_pair_adb">Ghép nối ADB không dây (Qua thông báo)</string>
     <string name="cc_btn_auto_connect">Tự kết nối</string>
     <string name="cc_btn_open_dev">Tùy chọn nhà phát triển</string>
@@ -27,62 +40,61 @@
     <string name="cc_btn_open_autostart">Tự khởi chạy MIUI</string>
     <string name="cc_btn_refresh">Làm mới</string>
     <string name="cc_manual_pair_toggle">Chia đôi màn hình (Ghép nối / Kết nối thủ công)</string>
-    <string name="cc_manual_pair_hint">Dùng khi HyperOS ẩn ô nhập trên thông báo: mở chia đôi màn hình, nhập Cổng và Mã 6 số từ mục Gỡ lỗi không dây. Địa chỉ IP Wi-Fi đã được tự động điền.</string>
+    <string name="cc_manual_pair_hint">Dùng khi HyperOS ẩn ô nhập trên thông báo: mở chia đôi màn hình, nhập Cổng và Mã 6 số từ Gỡ lỗi không dây. IP Wi-Fi đã tự động điền.</string>
     <string name="cc_host_label">IP Wi-Fi</string>
     <string name="cc_port_label">Cổng (Port)</string>
     <string name="cc_code_label">Mã 6 chữ số</string>
     <string name="cc_btn_pair">Ghép nối &amp; Kết nối</string>
     <string name="cc_btn_connect">Chỉ kết nối</string>
 
-    <string name="cc_step2_title">Bật Dịch vụ Google gốc (GMS)</string>
-    <string name="cc_step2_desc">ROM nội địa Xiaomi &amp; Redmi có sẵn Google Play Services (GMS) đặc quyền trong /product/priv-app nhưng bị ẩn mặc định. Hãy kích hoạt GMS, GSF và Play Store trước.</string>
-    <string name="cc_step2_btn_enable">Kích hoạt &amp; Tối ưu GMS gốc</string>
+    <string name="cc_step2_title">Mở khóa FCM &amp; Core Play Nội Địa</string>
+    <string name="cc_step2_desc">HyperOS nội địa đóng băng Google Play Services và ngắt kết nối FCM (ERR_IO_FIN) qua bộ khóa Greezer/Millet/PowerKeeper. Bước này đánh thức Core Play, ghim GMS + Android Auto vào MILLET_NO_RESTRICT_APP, tắt giới hạn Greezer GMS và nối lại cổng FCM 5228.</string>
+    <string name="cc_step2_btn_unblock">Phá băng Core Play &amp; Mở khóa FCM 5228</string>
     <string name="cc_step2_btn_open_play">Mở CH Play</string>
-    <string name="cc_badge_gms_active">ĐÃ BẬT</string>
-    <string name="cc_badge_gms_dormant">ĐANG ẨN/TẮT</string>
+    <string name="cc_badge_fcm_unblocked">ĐÃ MỞ KHÓA</string>
+    <string name="cc_badge_fcm_frozen">ĐANG BỊ CHẶN</string>
 
-    <string name="cc_step3_title">Cài đặt &amp; Cấp quyền Android Auto</string>
-    <string name="cc_step3_install_first_desc">Máy chưa cài Android Auto. Sau khi bật CH Play ở Bước 2, hãy tải Android Auto chính chủ từ Google Play (hoặc cài tệp APK/APKM ở mục nâng cao bên dưới), rồi quay lại đây bấm cấp quyền.</string>
-    <string name="cc_step3_configure_desc">Cấp đủ 15 quyền runtime, mở khóa Cài đặt bị hạn chế (Android 13–17), bật quyền đọc thông báo và khóa chạy nền để HyperOS không tự tắt Android Auto.</string>
-    <string name="cc_step3_dual_apps_warn">Phát hiện Ứng dụng kép (User 999) đang nhân bản Google Maps/Android Auto — hãy xóa bản nhân bản trong cài đặt Ứng dụng kép để tránh văng kết nối USB.</string>
-    <string name="cc_step3_btn_grant_aa">Cấp đủ quyền &amp; Tối ưu HyperOS</string>
+    <string name="cc_step3_microg_title">Giải pháp thay thế microG (microg/GmsCore)</string>
+    <string name="cc_step3_microg_desc_user">Tải &amp; cài đặt microG Services chính chủ (org.microg.gms bản user) qua Shizuku/ADB chạy song song với GMS nội địa, cung cấp kênh đẩy FCM (McsService) và định vị độc lập không bị chặn.</string>
+    <string name="cc_step3_microg_desc_hw">Máy chưa khóa cứng stub GMS: tải &amp; cài trọn bộ microG GmsCore + Companion (có PlayGearheadService) trực tiếp qua Shizuku/ADB.</string>
+    <string name="cc_step3_btn_install_microg">Tải &amp; Cấu hình microG</string>
+    <string name="cc_step3_btn_open_microg">Cài đặt microG</string>
+    <string name="cc_badge_microg_installed">ĐANG BẬT</string>
+    <string name="cc_badge_microg_optional">TÙY CHỌN</string>
+
+    <string name="cc_step4_aa_title">Can thiệp sâu Android Auto lên Hệ thống</string>
+    <string name="cc_step4_install_first_desc">Máy chưa cài Android Auto. Hãy mở khóa Core Play ở Bước 2, tải Android Auto từ CH Play (hoặc cài tệp APK/APKM ở mục bên dưới), rồi quay lại đây để tiêm cấu hình sâu.</string>
+    <string name="cc_step4_deep_desc">Thực thi toàn bộ can thiệp sâu uid=2000 không cần root: mở cờ Role Qualification Bypass + cấp role SYSTEM_AUTOMOTIVE_PROJECTION, tắt overlay hạn chế CN, liên kết Bluetooth xe vào CompanionDeviceManager, gán nguồn cài CH Play, cấp đủ 15+3 quyền và chống đóng băng Millet.</string>
+    <string name="cc_car_bt_pick_label">Chọn Bluetooth màn hình xe để liên kết CompanionDevice:</string>
+    <string name="cc_step4_dual_apps_warn">Phát hiện Ứng dụng kép (User 999) nhân bản Google Maps/Android Auto gây cướp luồng USB AOA khi cắm xe.</string>
+    <string name="cc_btn_clean_dual_apps">Xóa xung đột User 999 (Ứng dụng kép)</string>
+    <string name="cc_step4_btn_inject_aa">Can thiệp sâu Android Auto (Role + CDM + Quyền)</string>
+    <string name="cc_btn_reset_usb">Làm mới bắt tay USB / Xe</string>
     <string name="cc_badge_aa_not_installed">CHƯA CÀI</string>
 
     <string name="cc_btn_reverify">Kiểm chứng lại</string>
     <string name="cc_btn_open_aa">Cài đặt AA</string>
     <string name="cc_btn_install_aa_store">Tải Android Auto trên Google Play</string>
 
-    <string name="cc_step4_title">Kiểm tra Lỗi kết nối 22 trên xe</string>
-    <string name="cc_badge_error22_locked">ROM CN KHÓA</string>
-    <string name="cc_check_gms_priv">GMS đặc quyền (/product/priv-app)</string>
-    <string name="cc_check_aa_priv">Android Auto trong /product/priv-app</string>
-    <string name="cc_check_auto_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
-
     <string name="cc_status_verified">ĐÃ ĐẠT</string>
     <string name="cc_status_action">CẦN XỬ LÝ</string>
-    <string name="cc_status_blocked">OS CHẶN</string>
-    <string name="cc_status_pending">CHỜ ĐỌC</string>
 
-    <string name="cc_verdict_ready_body">Cả GMS và Android Auto đều là ứng dụng hệ thống đặc quyền trên ROM này — có thể chiếu trực tiếp lên màn hình ô tô.</string>
-    <string name="cc_verdict_cn_body">Vì sao cắm xe báo Lỗi 22 trên ROM nội địa gốc: ADB (uid=2000) bật được đầy đủ CH Play, Google Maps, định vị GPS và cấp quyền cho Android Auto, nhưng máy khóa Bootloader không cho ghi vào /product (dm-verity). Android Auto cài thêm nằm ở /data/app nên bị system_server từ chối cấp role SYSTEM_AUTOMOTIVE_PROJECTION (systemOnly="true") cùng 11 quyền đặc quyền chiếu màn hình xe (mod/ký lại APK sẽ làm hỏng chữ ký Google và vẫn bị system_server chặn).\n\n• Nếu giữ máy khóa Bootloader: dùng Xiaomi CarWith bên dưới hoặc cục Android AI Box / Carlinkit trên xe.\n• Nếu muốn chạy Android Auto trực tiếp trên màn hình xe: cần Mở khóa Bootloader -> cài ROM Xiaomi.eu / Global, hoặc Root (Magisk/KernelSU) + module aa4mg + AARoleFix.</string>
-    <string name="cc_verdict_no_gms_body">Không tìm thấy GMS đặc quyền trong /system hoặc /product. microG không thể giả mạo chữ ký Google trên HyperOS nội địa không root. Cần mở khóa Bootloader cài ROM Xiaomi.eu / Global hoặc dùng Xiaomi CarWith.</string>
-    <string name="cc_btn_open_carwith">Mở Xiaomi CarWith</string>
     <string name="cc_btn_share_report">Chia sẻ báo cáo</string>
-    <string name="cc_btn_rollback">Hoàn tác thay đổi ADB</string>
-    <string name="cc_rollback_title">Hoàn tác thay đổi ADB?</string>
-    <string name="cc_rollback_body">Khôi phục danh sách pin Doze và AppOps mà XiaomiTool China đã chỉnh. Không can thiệp gói hệ thống Xiaomi.</string>
+    <string name="cc_btn_rollback">Hoàn tác thay đổi</string>
+    <string name="cc_rollback_title">Hoàn tác thay đổi Shizuku / ADB?</string>
+    <string name="cc_rollback_body">Dừng Watchdog Millet và khôi phục danh sách pin Doze, cờ Role Bypass cùng AppOps về mặc định.</string>
     <string name="cc_confirm">Xác nhận</string>
     <string name="cc_cancel">Hủy</string>
 
-    <string name="cc_last_commands_toggle">Lô lệnh ADB gần nhất (%1$d/%2$d thành công)</string>
-    <string name="cc_adv_installer_toggle">Nâng cao: Cài APK / Split-APK (.apkm/.apks) từ máy</string>
-    <string name="cc_adv_installer_desc">Dự phòng khi chưa đăng nhập CH Play. Cài tệp .apk/.apkm/.apks/.xapk chính chủ qua ADB (nguồn com.android.vending) kèm kiểm tra SHA-256 và chữ ký Google.</string>
+    <string name="cc_last_commands_toggle">Lô lệnh gần nhất (%1$d/%2$d thành công)</string>
+    <string name="cc_adv_installer_toggle">Trình cài APK / Split-APK (.apkm/.apks) từ máy</string>
+    <string name="cc_adv_installer_desc">Cài tệp .apk/.apkm/.apks/.xapk qua Shizuku hoặc Wireless ADB (gán nguồn com.android.vending) kèm kiểm tra SHA-256 và chữ ký Google.</string>
     <string name="cc_adv_pick_apk">Chọn tệp APK / Bundle</string>
-    <string name="cc_adv_install_adb">Cài đặt qua ADB</string>
+    <string name="cc_adv_install_adb">Cài đặt qua Shizuku / ADB</string>
     <string name="cc_signer_google">Chữ ký Google chính thức</string>
-    <string name="cc_signer_other">Chữ ký bên thứ ba</string>
+    <string name="cc_signer_other">Chữ ký bên thứ ba / microG</string>
 
-    <string name="cc_console_title">Nhật ký lệnh ADB trực tiếp (%1$d)</string>
-    <string name="cc_console_empty">Chưa chạy lệnh ADB nào.</string>
+    <string name="cc_console_title">Nhật ký Shizuku / ADB trực tiếp (%1$d)</string>
+    <string name="cc_console_empty">Chưa chạy lệnh nào.</string>
     <string name="cc_console_clear">Xóa</string>
 </resources>

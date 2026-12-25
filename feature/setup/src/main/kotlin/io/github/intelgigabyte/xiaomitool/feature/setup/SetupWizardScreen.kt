@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -45,10 +49,11 @@ import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,12 +61,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,7 +99,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbCommandLog
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbPairingService
-import io.github.intelgigabyte.xiaomitool.core.diagnostics.AaFeasibilityVerdict
+import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
+import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuPrivilegeBridge
+import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuStatus
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
 
 private val Emerald = Color(0xFF10B981)
 private val Amber = Color(0xFFF59E0B)
@@ -139,6 +149,7 @@ fun SetupWizardScreen(
         }
     }
 
+    var wirelessAdbExpanded by rememberSaveable { mutableStateOf(false) }
     var manualPairExpanded by rememberSaveable { mutableStateOf(false) }
     var batchExpanded by rememberSaveable { mutableStateOf(false) }
     var installerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -175,13 +186,19 @@ fun SetupWizardScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Device Hero Banner + Step 1: Wireless ADB Connection
-        Step1WirelessAdbCard(
+        // Step 1: Non-Root System Privilege — Shizuku (1-Tap) or Wireless ADB
+        Step1PrivilegeCard(
             state = state,
+            wirelessAdbExpanded = wirelessAdbExpanded,
+            onToggleWirelessAdb = { wirelessAdbExpanded = !wirelessAdbExpanded },
             manualPairExpanded = manualPairExpanded,
             onToggleManualPair = { manualPairExpanded = !manualPairExpanded },
-            onRefresh = viewModel::refreshLocalReadiness,
+            onRefresh = viewModel::onScreenResumed,
             onReVerify = viewModel::runVerificationOnly,
+            onConnectShizuku = viewModel::connectWithShizuku,
+            onOpenShizukuApp = { openShizukuManagerApp(context) },
+            onDownloadShizuku = { openExternalUrl(context, ShizukuPrivilegeBridge.SHIZUKU_DOWNLOAD_URL) },
+            onToggleShizukuWatchdog = viewModel::toggleShizukuFcmGuard,
             onPairNotification = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -194,7 +211,7 @@ fun SetupWizardScreen(
                 }
             },
             onAutoConnect = viewModel::autoConnectAdb,
-            onDisconnect = viewModel::disconnectAdb,
+            onDisconnect = viewModel::disconnectPrivilege,
             onPairManual = viewModel::pairManually,
             onConnectManual = viewModel::connectManually,
             onOpenDevOptions = { launchSettingsAction(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) },
@@ -226,29 +243,31 @@ fun SetupWizardScreen(
         state.feedbackMessage?.let { msg -> StatusBanner(msg, isError = false) }
         state.errorMessage?.let { err -> StatusBanner(err, isError = true) }
 
-        // Step 2: Enable & Optimize Native Google Basic Services (GMS + GSF + Play Store)
-        Step2NativeGmsCard(
+        // Step 2: Unblock HyperOS China FCM & Core Play (Millet / Greezer / Port 5228)
+        Step2HyperOsFcmUnblockCard(
             state = state,
-            onEnableGms = viewModel::runStep2EnableGms,
+            onUnblockFcm = viewModel::runUnblockFcmAndCorePlay,
             onOpenGoogleBasicSettings = { openXiaomiGoogleServicesSettings(context) },
             onOpenPlayStore = { openPlayStoreHome(context) },
         )
 
-        // Step 3: Install & Grant Permissions for Android Auto
-        Step3AndroidAutoCard(
+        // Step 3: microG Alternative Framework (`microg/GmsCore`)
+        Step3MicrogCard(
             state = state,
-            onConfigureAa = viewModel::runStep3ConfigureAndroidAuto,
-            onOpenPlayStoreAa = { openAndroidAutoStore(context) },
-            onLaunchAa = viewModel::launchAndroidAuto,
-            onOpenAutostart = { openXiaomiAutostartSettings(context) },
+            onInstallMicrog = viewModel::runInstallAndConfigureMicrog,
+            onOpenMicrogSettings = viewModel::launchMicrogSettings,
         )
 
-        // Step 4: Car Head-Unit Error 22 Technical Diagnosis & Practical Solutions
-        Step4Error22ResolutionCard(
+        // Step 4: Deep Non-Root Android Auto System Injection (Role Bypass + CDM + CN Overlays + Perms)
+        Step4DeepAndroidAutoCard(
             state = state,
-            onOpenCarWith = {
-                if (state.isAdbConnected) viewModel.launchCarWith() else openCarWithDirect(context)
-            },
+            onSelectCarMac = viewModel::selectCarBluetoothMac,
+            onInjectDeepAa = viewModel::runDeepAndroidAutoInjection,
+            onOpenPlayStoreAa = { openAndroidAutoStore(context) },
+            onLaunchAa = viewModel::launchAndroidAuto,
+            onResetHandshake = viewModel::runResetUsbCarHandshake,
+            onCleanDualApps = viewModel::runCleanDualAppsUser999,
+            onOpenAutostart = { openXiaomiAutostartSettings(context) },
             onShareReport = {
                 state.deepReport?.let { shareTextReport(context, it.toShareableReport()) }
             },
@@ -264,7 +283,7 @@ fun SetupWizardScreen(
             )
         }
 
-        // Collapsible Optional Local APK / Split-APK Installer
+        // Collapsible Local APK / Split-APK Installer
         AdvancedLocalInstallerCard(
             state = state,
             expanded = installerExpanded,
@@ -273,7 +292,7 @@ fun SetupWizardScreen(
             onInstallViaAdb = viewModel::installStagedApks,
         )
 
-        // Collapsible Live ADB Console
+        // Collapsible Live Shizuku / ADB Console
         AdbConsoleCard(
             logs = state.commandLogs,
             expanded = consoleExpanded,
@@ -286,12 +305,18 @@ fun SetupWizardScreen(
 }
 
 @Composable
-private fun Step1WirelessAdbCard(
+private fun Step1PrivilegeCard(
     state: ControlCenterUiState,
+    wirelessAdbExpanded: Boolean,
+    onToggleWirelessAdb: () -> Unit,
     manualPairExpanded: Boolean,
     onToggleManualPair: () -> Unit,
     onRefresh: () -> Unit,
     onReVerify: () -> Unit,
+    onConnectShizuku: () -> Unit,
+    onOpenShizukuApp: () -> Unit,
+    onDownloadShizuku: () -> Unit,
+    onToggleShizukuWatchdog: (Boolean) -> Unit,
     onPairNotification: () -> Unit,
     onAutoConnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -306,14 +331,12 @@ private fun Step1WirelessAdbCard(
     var port by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
 
-    // Keep manual host synced with actual active Wi-Fi IPv4 unless the user typed a custom IP
     LaunchedEffect(readiness.localWifiIp) {
         if (!hostEditedByUser && readiness.localWifiIp.isNotBlank()) {
             host = readiness.localWifiIp
         }
     }
 
-    // If mDNS already spotted the pairing port, pre-fill it for convenience!
     val adbState = state.adbState
     LaunchedEffect(adbState) {
         if (adbState is AdbConnectionState.PairingFound) {
@@ -344,7 +367,7 @@ private fun Step1WirelessAdbCard(
                     ) {
                         Surface(color = Color.White.copy(alpha = 0.22f), shape = RoundedCornerShape(50)) {
                             Text(
-                                text = "IP: ${readiness.localWifiIp}",
+                                text = "NO-ROOT · IP ${readiness.localWifiIp}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
@@ -353,7 +376,13 @@ private fun Step1WirelessAdbCard(
                         }
 
                         val adbLabel = when (val s = state.adbState) {
-                            is AdbConnectionState.Connected -> stringResource(R.string.cc_adb_connected, s.shellUid)
+                            is AdbConnectionState.Connected -> {
+                                if (s.backend == PrivilegeBackend.SHIZUKU_BINDER) {
+                                    stringResource(R.string.cc_shizuku_connected, s.shellUid)
+                                } else {
+                                    stringResource(R.string.cc_adb_connected, s.shellUid)
+                                }
+                            }
                             is AdbConnectionState.PairingFound -> stringResource(R.string.cc_adb_pairing_found, s.port)
                             AdbConnectionState.PairingListening -> stringResource(R.string.cc_adb_listening)
                             AdbConnectionState.Connecting -> stringResource(R.string.cc_adb_connecting)
@@ -404,9 +433,9 @@ private fun Step1WirelessAdbCard(
                         stepNumber = "1",
                         title = stringResource(R.string.cc_step1_title),
                         badgeText = stringResource(
-                            if (state.isAdbConnected) R.string.cc_status_verified else R.string.cc_status_action,
+                            if (state.isPrivilegeConnected) R.string.cc_status_verified else R.string.cc_status_action,
                         ),
-                        tone = if (state.isAdbConnected) StepBadgeTone.DONE else StepBadgeTone.ACTION,
+                        tone = if (state.isPrivilegeConnected) StepBadgeTone.DONE else StepBadgeTone.ACTION,
                         modifier = Modifier.weight(1f),
                     )
                     FilledTonalIconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
@@ -418,15 +447,14 @@ private fun Step1WirelessAdbCard(
                     }
                 }
 
-                // 2x2 Toggle Status Pills
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ToggleStatusChip(stringResource(R.string.cc_toggle_wifi), readiness.wifiConnected, Modifier.weight(1f))
-                    ToggleStatusChip(stringResource(R.string.cc_toggle_dev), readiness.devOptionsEnabled, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ToggleStatusChip(stringResource(R.string.cc_toggle_usb), readiness.usbDebuggingEnabled, Modifier.weight(1f))
-                    ToggleStatusChip(stringResource(R.string.cc_toggle_wifi_dbg), readiness.wirelessDebuggingEnabled, Modifier.weight(1f))
-                }
+                // Shizuku Primary Box
+                ShizukuBridgePanel(
+                    state = state,
+                    onConnectShizuku = onConnectShizuku,
+                    onOpenShizukuApp = onOpenShizukuApp,
+                    onDownloadShizuku = onDownloadShizuku,
+                    onToggleWatchdog = onToggleShizukuWatchdog,
+                )
 
                 val connected = state.adbState as? AdbConnectionState.Connected
                 if (connected != null) {
@@ -436,8 +464,13 @@ private fun Step1WirelessAdbCard(
                         border = BorderStroke(1.dp, Emerald.copy(alpha = 0.35f)),
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val modeName = if (connected.backend == PrivilegeBackend.SHIZUKU_BINDER) {
+                                "Shizuku Binder"
+                            } else {
+                                "${connected.host}:${connected.port}"
+                            }
                             Text(
-                                text = stringResource(R.string.cc_step1_connected_summary, connected.host, connected.port, connected.shellUid),
+                                text = stringResource(R.string.cc_step1_connected_summary, modeName, connected.shellUid),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -478,123 +511,160 @@ private fun Step1WirelessAdbCard(
                         }
                     }
                 } else {
-                    Surface(color = Amber.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
-                        Text(
-                            text = stringResource(R.string.cc_xiaomi_security_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp),
-                        )
-                    }
+                    // Built-in Wireless ADB (always available when Shizuku isn't installed/running)
+                    val showWirelessDirect = state.shizukuStatus is ShizukuStatus.NotInstalled ||
+                        state.shizukuStatus is ShizukuStatus.InstalledNotRunning ||
+                        wirelessAdbExpanded
 
-                    Button(
-                        onClick = onPairNotification,
-                        enabled = !state.isBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 13.dp),
-                    ) {
-                        Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.cc_btn_pair_adb))
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = onAutoConnect,
-                            enabled = !state.isBusy,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.cc_btn_auto_connect), maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = if (readiness.devOptionsEnabled) onOpenWirelessDebug else onOpenDevOptions,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (readiness.devOptionsEnabled) R.string.cc_btn_open_wireless_dbg else R.string.cc_btn_open_dev,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    // Collapsible Split-Screen Manual Pair / Connect
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = onToggleManualPair)
+                            .clickable(onClick = onToggleWirelessAdb)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = stringResource(R.string.cc_manual_pair_toggle),
+                            text = stringResource(R.string.cc_wireless_adb_section_toggle),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Icon(
-                            if (manualPairExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            if (showWirelessDirect) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
 
-                    AnimatedVisibility(visible = manualPairExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.cc_manual_pair_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = host,
-                                    onValueChange = {
-                                        host = it
-                                        hostEditedByUser = true
-                                    },
-                                    label = { Text(stringResource(R.string.cc_host_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1.35f),
-                                )
-                                OutlinedTextField(
-                                    value = port,
-                                    onValueChange = { port = it.filter { c -> c.isDigit() } },
-                                    label = { Text(stringResource(R.string.cc_port_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
+                    AnimatedVisibility(visible = showWirelessDirect) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                ToggleStatusChip(stringResource(R.string.cc_toggle_wifi), readiness.wifiConnected, Modifier.weight(1f))
+                                ToggleStatusChip(stringResource(R.string.cc_toggle_dev), readiness.devOptionsEnabled, Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                ToggleStatusChip(stringResource(R.string.cc_toggle_usb), readiness.usbDebuggingEnabled, Modifier.weight(1f))
+                                ToggleStatusChip(stringResource(R.string.cc_toggle_wifi_dbg), readiness.wirelessDebuggingEnabled, Modifier.weight(1f))
+                            }
+
+                            Surface(color = Amber.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.cc_xiaomi_security_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(10.dp),
                                 )
                             }
-                            OutlinedTextField(
-                                value = code,
-                                onValueChange = { code = it.filter { c -> c.isDigit() }.take(6) },
-                                label = { Text(stringResource(R.string.cc_code_label)) },
-                                singleLine = true,
+
+                            Button(
+                                onClick = onPairNotification,
+                                enabled = !state.isBusy,
                                 modifier = Modifier.fillMaxWidth(),
-                            )
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 12.dp),
+                            ) {
+                                Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.cc_btn_pair_adb))
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = { onPairManual(host, port, code) },
-                                    enabled = !state.isBusy && port.isNotBlank() && code.length == 6,
+                                FilledTonalButton(
+                                    onClick = onAutoConnect,
+                                    enabled = !state.isBusy,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Text(stringResource(R.string.cc_btn_pair), maxLines = 1)
+                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.cc_btn_auto_connect), maxLines = 1)
                                 }
                                 OutlinedButton(
-                                    onClick = { onConnectManual(host, port) },
-                                    enabled = !state.isBusy && port.isNotBlank(),
+                                    onClick = if (readiness.devOptionsEnabled) onOpenWirelessDebug else onOpenDevOptions,
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Text(stringResource(R.string.cc_btn_connect), maxLines = 1)
+                                    Text(
+                                        text = stringResource(
+                                            if (readiness.devOptionsEnabled) R.string.cc_btn_open_wireless_dbg else R.string.cc_btn_open_dev,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onToggleManualPair)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.cc_manual_pair_toggle),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Icon(
+                                    if (manualPairExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            AnimatedVisibility(visible = manualPairExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.cc_manual_pair_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = host,
+                                            onValueChange = {
+                                                host = it
+                                                hostEditedByUser = true
+                                            },
+                                            label = { Text(stringResource(R.string.cc_host_label)) },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1.35f),
+                                        )
+                                        OutlinedTextField(
+                                            value = port,
+                                            onValueChange = { port = it.filter { c -> c.isDigit() } },
+                                            label = { Text(stringResource(R.string.cc_port_label)) },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = code,
+                                        onValueChange = { code = it.filter { c -> c.isDigit() }.take(6) },
+                                        label = { Text(stringResource(R.string.cc_code_label)) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { onPairManual(host, port, code) },
+                                            enabled = !state.isBusy && port.isNotBlank() && code.length == 6,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text(stringResource(R.string.cc_btn_pair), maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onConnectManual(host, port) },
+                                            enabled = !state.isBusy && port.isNotBlank(),
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text(stringResource(R.string.cc_btn_connect), maxLines = 1)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -606,24 +676,136 @@ private fun Step1WirelessAdbCard(
 }
 
 @Composable
-private fun Step2NativeGmsCard(
+private fun ShizukuBridgePanel(
     state: ControlCenterUiState,
-    onEnableGms: () -> Unit,
+    onConnectShizuku: () -> Unit,
+    onOpenShizukuApp: () -> Unit,
+    onDownloadShizuku: () -> Unit,
+    onToggleWatchdog: (Boolean) -> Unit,
+) {
+    val shizuku = state.shizukuStatus
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = stringResource(R.string.cc_shizuku_panel_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            when (shizuku) {
+                is ShizukuStatus.Bound -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.cc_shizuku_watchdog_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = stringResource(R.string.cc_shizuku_watchdog_desc, shizuku.guardRepairCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = shizuku.fcmGuardActive,
+                            onCheckedChange = onToggleWatchdog,
+                            enabled = !state.isBusy,
+                        )
+                    }
+                }
+                is ShizukuStatus.ReadyToBind, ShizukuStatus.PermissionRequired -> {
+                    Text(
+                        text = stringResource(R.string.cc_shizuku_ready_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onConnectShizuku,
+                        enabled = !state.isBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.cc_btn_connect_shizuku))
+                    }
+                }
+                ShizukuStatus.InstalledNotRunning -> {
+                    Text(
+                        text = stringResource(R.string.cc_shizuku_not_running_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = onOpenShizukuApp,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.cc_btn_open_shizuku))
+                    }
+                }
+                ShizukuStatus.NotInstalled -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cc_shizuku_missing_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onDownloadShizuku,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(stringResource(R.string.cc_btn_get_shizuku), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step2HyperOsFcmUnblockCard(
+    state: ControlCenterUiState,
+    onUnblockFcm: () -> Unit,
     onOpenGoogleBasicSettings: () -> Unit,
     onOpenPlayStore: () -> Unit,
 ) {
     val report = state.deepReport
-    val gmsActive = state.isNativeGmsActive
+    val unblocked = state.isHyperOsFcmReady
     val badgeTone = when {
-        gmsActive -> StepBadgeTone.DONE
-        report != null && !report.gmsStatus.isPrivileged -> StepBadgeTone.BLOCKED
-        state.isAdbConnected -> StepBadgeTone.ACTION
+        unblocked -> StepBadgeTone.DONE
+        state.isPrivilegeConnected -> StepBadgeTone.ACTION
         else -> StepBadgeTone.LOCKED
     }
     val badgeText = when {
-        gmsActive -> stringResource(R.string.cc_badge_gms_active)
-        report != null && !report.gmsStatus.isPrivileged -> stringResource(R.string.cc_status_blocked)
-        else -> stringResource(R.string.cc_badge_gms_dormant)
+        unblocked -> stringResource(R.string.cc_badge_fcm_unblocked)
+        else -> stringResource(R.string.cc_badge_fcm_frozen)
     }
 
     Card(
@@ -647,30 +829,38 @@ private fun Step2NativeGmsCard(
             )
 
             if (report != null) {
+                val gmsExempt = report.milletExemptPackages.contains("com.google.android.gms")
+                val aaExempt = report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG)
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "GMS: v${report.gmsStatus.versionName ?: "—"} · priv=${yn(report.gmsStatus.isPrivileged)} · active=${yn(report.gmsStatus.isEnabled)}",
+                            text = "CN Flags  : ${report.cnRestrictionFeatures.joinToString().ifBlank { "none" }}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Text(
-                            text = "GSF: ${yn(report.gsfStatus.isEnabled)} · Google Play: ${yn(report.playStoreStatus.isEnabled)}",
+                            text = "Millet    : GMS=${yn(gmsExempt)} · AA=${yn(aaExempt)} · GreezerLim=${report.greezerGmsLimitEnabled ?: "off"}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (gmsExempt && report.greezerGmsLimitEnabled != true) Emerald else Amber,
+                        )
+                        Text(
+                            text = "FCM 5228  : ${if (report.fcmStatus.connected) "CONNECTED" else "BLOCKED/IDLE"} (${report.fcmStatus.endpointSummary})",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (report.fcmStatus.connected) Emerald else Amber,
                         )
                     }
                 }
             }
 
             Button(
-                onClick = onEnableGms,
-                enabled = state.isAdbConnected && !state.isBusy,
+                onClick = onUnblockFcm,
+                enabled = state.isPrivilegeConnected && !state.isBusy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(vertical = 13.dp),
             ) {
-                Icon(Icons.Rounded.CloudDone, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.cc_step2_btn_enable))
+                Text(stringResource(R.string.cc_step2_btn_unblock))
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -681,15 +871,98 @@ private fun Step2NativeGmsCard(
                 ) {
                     Text(stringResource(R.string.cc_btn_open_google_basic), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (gmsActive) {
-                    FilledTonalButton(
-                        onClick = onOpenPlayStore,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                FilledTonalButton(
+                    onClick = onOpenPlayStore,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.cc_step2_btn_open_play), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step3MicrogCard(
+    state: ControlCenterUiState,
+    onInstallMicrog: () -> Unit,
+    onOpenMicrogSettings: () -> Unit,
+) {
+    val microgInstalled = state.isMicrogReady
+    val flavor = state.recommendedMicrogFlavor
+    val badgeTone = when {
+        microgInstalled -> StepBadgeTone.DONE
+        state.isPrivilegeConnected -> StepBadgeTone.ACTION
+        else -> StepBadgeTone.LOCKED
+    }
+    val badgeText = if (microgInstalled) {
+        stringResource(R.string.cc_badge_microg_installed)
+    } else {
+        stringResource(R.string.cc_badge_microg_optional)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StepHeaderTitle(
+                stepNumber = "3",
+                title = stringResource(R.string.cc_step3_microg_title),
+                badgeText = badgeText,
+                tone = badgeTone,
+            )
+
+            Text(
+                text = stringResource(
+                    if (flavor == MicrogInstallFlavor.FULL_REPLACEMENT_HW) {
+                        R.string.cc_step3_microg_desc_hw
+                    } else {
+                        R.string.cc_step3_microg_desc_user
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            state.deepReport?.let { rep ->
+                if (rep.isMicrogInstalled) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
+                        Text(
+                            text = "microG: v${rep.microgStatus.versionName ?: rep.gmsStatus.versionName ?: "installed"} · Millet=${yn(rep.milletExemptPackages.contains("org.microg.gms"))}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(
+                    onClick = onInstallMicrog,
+                    enabled = state.isPrivilegeConnected && !state.isBusy,
+                    modifier = Modifier.weight(1.2f),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.cc_step3_btn_install_microg), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (microgInstalled) {
+                    OutlinedButton(
+                        onClick = onOpenMicrogSettings,
+                        enabled = state.isPrivilegeConnected && !state.isBusy,
+                        modifier = Modifier.weight(0.9f),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.cc_step2_btn_open_play), maxLines = 1)
+                        Text(stringResource(R.string.cc_step3_btn_open_microg), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -698,12 +971,17 @@ private fun Step2NativeGmsCard(
 }
 
 @Composable
-private fun Step3AndroidAutoCard(
+private fun Step4DeepAndroidAutoCard(
     state: ControlCenterUiState,
-    onConfigureAa: () -> Unit,
+    onSelectCarMac: (String) -> Unit,
+    onInjectDeepAa: () -> Unit,
     onOpenPlayStoreAa: () -> Unit,
     onLaunchAa: () -> Unit,
+    onResetHandshake: () -> Unit,
+    onCleanDualApps: () -> Unit,
     onOpenAutostart: () -> Unit,
+    onShareReport: () -> Unit,
+    onRequestRollback: () -> Unit,
 ) {
     val report = state.deepReport
     val aaInstalled = state.isAndroidAutoInstalled
@@ -728,15 +1006,15 @@ private fun Step3AndroidAutoCard(
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StepHeaderTitle(
-                stepNumber = "3",
-                title = stringResource(R.string.cc_step3_title),
+                stepNumber = "4",
+                title = stringResource(R.string.cc_step4_aa_title),
                 badgeText = badgeText,
                 tone = badgeTone,
             )
 
             if (!aaInstalled) {
                 Text(
-                    text = stringResource(R.string.cc_step3_install_first_desc),
+                    text = stringResource(R.string.cc_step4_install_first_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -752,7 +1030,7 @@ private fun Step3AndroidAutoCard(
                 }
             } else {
                 Text(
-                    text = stringResource(R.string.cc_step3_configure_desc),
+                    text = stringResource(R.string.cc_step4_deep_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -761,40 +1039,90 @@ private fun Step3AndroidAutoCard(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Android Auto v${report.androidAutoStatus.versionName ?: "—"} · runtime=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount}",
+                                text = "AA v${report.androidAutoStatus.versionName ?: "—"} · Perms=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount} · Millet=${yn(report.milletExemptPackages.contains(XiaomiSetupEngine.ANDROID_AUTO_PKG))}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             )
                             Text(
-                                text = "Restricted=${yn(report.aaRestrictedSettingsAllowed)} · Background=${yn(report.aaBackgroundAllowed)} · Doze=${yn(report.aaDozeWhitelisted)} · Notif=${yn(report.aaNotificationListenerAllowed)}",
+                                text = "Restricted=${yn(report.aaRestrictedSettingsAllowed)} · BG=${yn(report.aaBackgroundAllowed)} · Doze=${yn(report.aaDozeWhitelisted)} · Notif=${yn(report.aaNotificationListenerAllowed)}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             )
-                            if (report.hasDualAppsConflict) {
+                            Text(
+                                text = "Projection Role: ${if (report.isAutomotiveRoleHeld) "GRANTED" else report.automotiveRoleHoldersRaw.ifBlank { "not assigned" }}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = if (report.isAutomotiveRoleHeld) Emerald else Amber,
+                            )
+                        }
+                    }
+
+                    // Paired Car Bluetooth Selector for CompanionDeviceManager automotive association
+                    if (report.bondedBluetoothDevices.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Bluetooth, null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    text = stringResource(R.string.cc_step3_dual_apps_warn),
+                                    text = stringResource(R.string.cc_car_bt_pick_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                report.bondedBluetoothDevices.forEach { bt ->
+                                    FilterChip(
+                                        selected = state.selectedCarBluetoothMac == bt.macAddress,
+                                        onClick = { onSelectCarMac(bt.macAddress) },
+                                        label = { Text("${bt.name} (${bt.macAddress.takeLast(5)})", maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (report.hasDualAppsConflict) {
+                        Surface(color = Coral.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.cc_step4_dual_apps_warn),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Coral,
                                 )
+                                OutlinedButton(
+                                    onClick = onCleanDualApps,
+                                    enabled = state.isPrivilegeConnected && !state.isBusy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.CleaningServices, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.cc_btn_clean_dual_apps))
+                                }
                             }
                         }
                     }
                 }
 
                 Button(
-                    onClick = onConfigureAa,
-                    enabled = state.isAdbConnected && !state.isBusy,
+                    onClick = onInjectDeepAa,
+                    enabled = state.isPrivilegeConnected && !state.isBusy,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(vertical = 13.dp),
                 ) {
                     Icon(Icons.Rounded.VerifiedUser, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.cc_step3_btn_grant_aa))
+                    Text(stringResource(R.string.cc_step4_btn_inject_aa))
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = onLaunchAa,
-                        enabled = state.isAdbConnected && !state.isBusy,
+                        enabled = state.isPrivilegeConnected && !state.isBusy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
@@ -802,6 +1130,19 @@ private fun Step3AndroidAutoCard(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.cc_btn_open_aa), maxLines = 1)
                     }
+                    FilledTonalButton(
+                        onClick = onResetHandshake,
+                        enabled = state.isPrivilegeConnected && !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.cc_btn_reset_usb), maxLines = 1)
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = onOpenAutostart,
                         modifier = Modifier.weight(1f),
@@ -809,122 +1150,28 @@ private fun Step3AndroidAutoCard(
                     ) {
                         Text(stringResource(R.string.cc_btn_open_autostart), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Step4Error22ResolutionCard(
-    state: ControlCenterUiState,
-    onOpenCarWith: () -> Unit,
-    onShareReport: () -> Unit,
-    onRequestRollback: () -> Unit,
-) {
-    val report = state.deepReport
-    val isFullPrivReady = report?.feasibilityVerdict == AaFeasibilityVerdict.FULL_PRIVILEGED_READY
-    val accent = when {
-        isFullPrivReady -> Emerald
-        report != null -> Amber
-        else -> MaterialTheme.colorScheme.primary
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (report != null) accent.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        border = BorderStroke(1.dp, if (report != null) accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StepHeaderTitle(
-                stepNumber = "4",
-                title = stringResource(R.string.cc_step4_title),
-                badgeText = when {
-                    isFullPrivReady -> stringResource(R.string.cc_status_verified)
-                    report != null -> stringResource(R.string.cc_badge_error22_locked)
-                    else -> stringResource(R.string.cc_status_pending)
-                },
-                tone = when {
-                    isFullPrivReady -> StepBadgeTone.DONE
-                    report != null -> StepBadgeTone.BLOCKED
-                    else -> StepBadgeTone.LOCKED
-                },
-            )
-
-            if (report != null) {
-                val roleHeld = report.automotiveRoleHoldersRaw.contains("com.google.android.projection.gearhead")
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(14.dp)) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FactCheckLine(
-                            label = stringResource(R.string.cc_check_gms_priv),
-                            passed = report.gmsStatus.isPrivileged && report.gmsStatus.isEnabled,
-                            value = if (report.gmsStatus.isPrivileged) "/product/priv-app" else "missing",
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        FactCheckLine(
-                            label = stringResource(R.string.cc_check_aa_priv),
-                            passed = report.androidAutoStatus.isPrivileged,
-                            value = if (report.androidAutoStatus.isPrivileged) "/product/priv-app" else "/data/app (user)",
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        FactCheckLine(
-                            label = stringResource(R.string.cc_check_auto_role),
-                            passed = roleHeld,
-                            value = if (roleHeld) "gearhead" else "systemOnly=true",
-                        )
+                    if (report != null) {
+                        OutlinedButton(
+                            onClick = onShareReport,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.cc_btn_share_report), maxLines = 1)
+                        }
                     }
                 }
             }
 
-            val bodyRes = when (report?.feasibilityVerdict) {
-                AaFeasibilityVerdict.FULL_PRIVILEGED_READY -> R.string.cc_verdict_ready_body
-                AaFeasibilityVerdict.NO_NATIVE_GMS_FOUND -> R.string.cc_verdict_no_gms_body
-                else -> R.string.cc_verdict_cn_body
-            }
-            Text(
-                text = stringResource(bodyRes),
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            val carWithAvailable = report?.carWithInstalled ?: state.localReadiness.carWithInstalled
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (carWithAvailable) {
-                    Button(
-                        onClick = onOpenCarWith,
-                        enabled = !state.isBusy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(Icons.Rounded.DirectionsCar, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.cc_btn_open_carwith), maxLines = 1)
-                    }
-                }
-                if (report != null) {
-                    FilledTonalButton(
-                        onClick = onShareReport,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.cc_btn_share_report), maxLines = 1)
-                    }
-                }
-            }
-
-            if (state.isAdbConnected) {
-                OutlinedButton(
+            if (state.isPrivilegeConnected) {
+                TextButton(
                     onClick = onRequestRollback,
                     enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.align(Alignment.End),
                 ) {
                     Icon(Icons.Rounded.Restore, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.cc_btn_rollback))
                 }
             }
@@ -980,37 +1227,6 @@ private fun StepHeaderTitle(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun FactCheckLine(label: String, passed: Boolean, value: String) {
-    val color = if (passed) Emerald else Coral
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = if (passed) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(text = label, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-            color = color,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }
 
@@ -1135,7 +1351,7 @@ private fun AdvancedLocalInstallerCard(
                         }
                         Button(
                             onClick = onInstallViaAdb,
-                            enabled = state.isAdbConnected && !state.isBusy,
+                            enabled = state.isPrivilegeConnected && !state.isBusy,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         ) {
@@ -1277,6 +1493,20 @@ private fun StatusBanner(text: String, isError: Boolean) {
 
 private fun yn(flag: Boolean): String = if (flag) "OK" else "NO"
 
+private fun openShizukuManagerApp(context: Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage(ShizukuPrivilegeBridge.SHIZUKU_MANAGER_PKG)
+    if (launch != null && runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
+        return
+    }
+    openExternalUrl(context, ShizukuPrivilegeBridge.SHIZUKU_DOWNLOAD_URL)
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 private fun launchSettingsAction(context: Context, action: String) {
     val ok = runCatching {
         context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1328,34 +1558,25 @@ private fun openPlayStoreHome(context: Context) {
     if (launch != null && runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
         return
     }
-    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store"))
-    runCatching { context.startActivity(web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    openExternalUrl(context, "https://play.google.com/store")
 }
 
 private fun openAndroidAutoStore(context: Context) {
     val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${XiaomiSetupEngine.ANDROID_AUTO_PKG}"))
-    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${XiaomiSetupEngine.ANDROID_AUTO_PKG}"))
     if (!runCatching { context.startActivity(market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
-        runCatching { context.startActivity(web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-}
-
-private fun openCarWithDirect(context: Context) {
-    val launch = context.packageManager.getLaunchIntentForPackage(XiaomiSetupEngine.CARWITH_PKG)
-    if (launch != null) {
-        runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        openExternalUrl(context, "https://play.google.com/store/apps/details?id=${XiaomiSetupEngine.ANDROID_AUTO_PKG}")
     }
 }
 
 private fun shareTextReport(context: Context, report: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "XiaomiTool China Verification Report")
+        putExtra(Intent.EXTRA_SUBJECT, "XiaomiTool China Deep System Report")
         putExtra(Intent.EXTRA_TEXT, report)
     }
     runCatching {
         context.startActivity(
-            Intent.createChooser(send, "Share Verification Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent.createChooser(send, "Share System Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 }

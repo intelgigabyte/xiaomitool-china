@@ -1,6 +1,8 @@
 package io.github.intelgigabyte.xiaomitool.feature.setup
 
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
+import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,39 +10,47 @@ import org.junit.Test
 
 class SetupWizardViewModelTest {
     @Test
-    fun controlCenterStateDefaultsSafelyOnJvm() {
+    fun controlCenterStateSupportsBothShizukuAndWirelessAdbBackends() {
         val state = ControlCenterUiState()
-        assertFalse(state.isAdbConnected)
+        assertFalse(state.isPrivilegeConnected)
+        assertFalse(state.isShizukuActive)
         assertFalse(state.hasVerifiedReport)
-        assertFalse(state.isNativeGmsActive)
-        assertFalse(state.isAndroidAutoInstalled)
-        assertFalse(state.localReadiness.allCoreTogglesReady)
 
-        val ready = state.copy(
-            adbState = AdbConnectionState.Connected("192.168.1.25", 41235, 2000, "uid=2000(shell)"),
+        val shizukuReady = state.copy(
+            adbState = AdbConnectionState.Connected(
+                host = "shizuku",
+                port = 0,
+                shellUid = 2000,
+                idSummary = "uid=2000(shell)",
+                backend = PrivilegeBackend.SHIZUKU_BINDER,
+            ),
             localReadiness = LocalReadiness(
                 localWifiIp = "192.168.1.25",
                 wifiConnected = true,
                 devOptionsEnabled = true,
                 usbDebuggingEnabled = true,
                 wirelessDebuggingEnabled = true,
-                gmsEnabledLocally = true,
-                playStoreEnabledLocally = true,
+                gmsInstalledLocally = true,
                 androidAutoInstalled = true,
             ),
         )
-        assertTrue(ready.isAdbConnected)
-        assertTrue(ready.isNativeGmsActive)
-        assertTrue(ready.isAndroidAutoInstalled)
-        assertTrue(ready.localReadiness.allCoreTogglesReady)
+        assertTrue(shizukuReady.isPrivilegeConnected)
+        assertTrue(shizukuReady.isShizukuActive)
+        assertTrue(shizukuReady.isAndroidAutoInstalled)
+        assertEquals(MicrogInstallFlavor.USER_SIDE_BY_SIDE, shizukuReady.recommendedMicrogFlavor)
+
+        val noFactoryGms = state.copy(
+            localReadiness = LocalReadiness(gmsInstalledLocally = false),
+        )
+        assertEquals(MicrogInstallFlavor.FULL_REPLACEMENT_HW, noFactoryGms.recommendedMicrogFlavor)
     }
 
     @Test
     fun batchActionReportSeparatesRequiredFromSystemRestrictedProbes() {
         val report = BatchActionReport(
             results = listOf(
-                CommandItemResult("Enable GMS", "pm enable com.google.android.gms", CommandItemStatus.SUCCESS, "OK"),
-                CommandItemResult("Probe Role", "cmd role add-role-holder ...", CommandItemStatus.SYSTEM_RESTRICTED, "systemOnly"),
+                CommandItemResult("Unfreeze Millet", "settings put system MILLET_NO_RESTRICT_APP ...", CommandItemStatus.SUCCESS, "OK"),
+                CommandItemResult("Role Bypass", "cmd role add-role-holder ...", CommandItemStatus.SYSTEM_RESTRICTED, "systemOnly"),
             ),
             requiresSecuritySettings = false,
         )

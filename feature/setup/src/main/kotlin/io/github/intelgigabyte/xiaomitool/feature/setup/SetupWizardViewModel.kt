@@ -14,13 +14,18 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbCommandLog
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbConnectionState
 import io.github.intelgigabyte.xiaomitool.core.adb.AdbSessionRepository
+import io.github.intelgigabyte.xiaomitool.core.adb.PrivilegeBackend
+import io.github.intelgigabyte.xiaomitool.core.adb.ShizukuStatus
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepAdbDiagnosticsEngine
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DeepDiagnosticsReport
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.DiagnosticsParser
+import io.github.intelgigabyte.xiaomitool.core.diagnostics.GmsPresence
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.RomVariant
 import io.github.intelgigabyte.xiaomitool.core.diagnostics.SystemPropReader
 import io.github.intelgigabyte.xiaomitool.core.installer.ApkSessionInstaller
 import io.github.intelgigabyte.xiaomitool.core.installer.InstallOutcome
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogInstallFlavor
+import io.github.intelgigabyte.xiaomitool.core.installer.MicrogReleaseInstaller
 import io.github.intelgigabyte.xiaomitool.core.installer.StagedApkInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
- * Pure JVM-safe local readiness snapshot (no non-null Android Build.* defaults).
+ * Pure JVM-safe local readiness snapshot.
  */
 data class LocalReadiness(
     val manufacturer: String = "",
@@ -45,11 +50,12 @@ data class LocalReadiness(
     val devOptionsEnabled: Boolean = false,
     val usbDebuggingEnabled: Boolean = false,
     val wirelessDebuggingEnabled: Boolean = false,
+    val shizukuInstalledLocally: Boolean = false,
     val gmsInstalledLocally: Boolean = false,
     val gmsEnabledLocally: Boolean = false,
     val playStoreEnabledLocally: Boolean = false,
+    val microgInstalledLocally: Boolean = false,
     val androidAutoInstalled: Boolean = false,
-    val carWithInstalled: Boolean = false,
 ) {
     val allCoreTogglesReady: Boolean
         get() = wifiConnected && devOptionsEnabled && usbDebuggingEnabled && wirelessDebuggingEnabled
@@ -57,7 +63,9 @@ data class LocalReadiness(
 
 data class ControlCenterUiState(
     val localReadiness: LocalReadiness = LocalReadiness(),
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.NotInstalled,
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
+    val selectedCarBluetoothMac: String = "",
     val commandLogs: List<AdbCommandLog> = emptyList(),
     val isBusy: Boolean = false,
     val busyMessage: String? = null,
@@ -68,18 +76,41 @@ data class ControlCenterUiState(
     val stagedApks: List<StagedApkInfo> = emptyList(),
     val installOutcome: InstallOutcome? = null,
 ) {
-    val isAdbConnected: Boolean get() = adbState is AdbConnectionState.Connected
+    val isPrivilegeConnected: Boolean get() = adbState is AdbConnectionState.Connected
+    val isShizukuActive: Boolean
+        get() = (adbState as? AdbConnectionState.Connected)?.backend == PrivilegeBackend.SHIZUKU_BINDER
     val hasVerifiedReport: Boolean get() = deepReport != null
 
-    val isNativeGmsActive: Boolean
-        get() = deepReport?.isNativeGmsActive
-            ?: (localReadiness.gmsEnabledLocally && localReadiness.playStoreEnabledLocally)
+    val isHyperOsFcmReady: Boolean
+        get() = deepReport?.isHyperOsFcmUnblocked == true && deepReport.isNativeGmsActive
+
+    val isMicrogReady: Boolean
+        get() = deepReport?.isMicrogInstalled ?: localReadiness.microgInstalledLocally
 
     val isAndroidAutoInstalled: Boolean
         get() = deepReport?.isAndroidAutoInstalled ?: localReadiness.androidAutoInstalled
 
     val isAndroidAutoFullyPermitted: Boolean
         get() = deepReport?.isAndroidAutoFullyPermitted == true
+
+    /**
+     * Picks the safe official microG package flavor:
+     * - If the China ROM has NO factory Google-signed `/product/priv-app/GmsCore` (or already uses microG),
+     *   we can install full `com.google.android.gms` + `com.android.vending` (`PlayGearheadService`) `-hw.apk`.
+     * - If factory `/product/priv-app/GmsCore` is present with Google's certificate, Android `PackageManager`
+     *   blocks replacing `com.google.android.gms` without root, so we install `org.microg.gms` (`-user.apk`).
+     */
+    val recommendedMicrogFlavor: MicrogInstallFlavor
+        get() {
+            val rep = deepReport
+            return if (rep != null && (rep.gmsStatus.presence == GmsPresence.ABSENT || rep.isGmsMicrogFlavor)) {
+                MicrogInstallFlavor.FULL_REPLACEMENT_HW
+            } else if (rep == null && !localReadiness.gmsInstalledLocally) {
+                MicrogInstallFlavor.FULL_REPLACEMENT_HW
+            } else {
+                MicrogInstallFlavor.USER_SIDE_BY_SIDE
+            }
+        }
 }
 
 @HiltViewModel
@@ -88,6 +119,7 @@ class SetupWizardViewModel @Inject constructor(
     private val adbSession: AdbSessionRepository,
     private val deepDiagnostics: DeepAdbDiagnosticsEngine,
     private val installer: ApkSessionInstaller,
+    private val microgInstaller: MicrogReleaseInstaller,
     private val setupEngine: XiaomiSetupEngine,
 ) : ViewModel() {
 
@@ -98,14 +130,28 @@ class SetupWizardViewModel @Inject constructor(
     init {
         refreshLocalReadiness()
 
-        // Keep deepReport synchronized across Control and Diagnostics tabs
         viewModelScope.launch {
-            deepDiagnostics.latestReport.collect { sharedReport ->
-                _uiState.update { it.copy(deepReport = sharedReport) }
+            adbSession.shizukuStatus.collect { st ->
+                _uiState.update { it.copy(shizukuStatus = st) }
             }
         }
 
-        // React to ADB connection state changes (including pairing completed from notification shade!)
+        viewModelScope.launch {
+            deepDiagnostics.latestReport.collect { sharedReport ->
+                _uiState.update { current ->
+                    val autoSelectedMac = if (current.selectedCarBluetoothMac.isBlank()) {
+                        sharedReport?.bondedBluetoothDevices?.firstOrNull()?.macAddress.orEmpty()
+                    } else {
+                        current.selectedCarBluetoothMac
+                    }
+                    current.copy(
+                        deepReport = sharedReport,
+                        selectedCarBluetoothMac = autoSelectedMac,
+                    )
+                }
+            }
+        }
+
         viewModelScope.launch {
             adbSession.connectionState.collect { state ->
                 _uiState.update { it.copy(adbState = state) }
@@ -124,8 +170,13 @@ class SetupWizardViewModel @Inject constructor(
     }
 
     fun onScreenResumed() {
+        adbSession.refreshShizukuStatus()
         refreshLocalReadiness()
         trySilentReconnectIfEligible()
+    }
+
+    fun selectCarBluetoothMac(mac: String) {
+        _uiState.update { it.copy(selectedCarBluetoothMac = mac) }
     }
 
     fun refreshLocalReadiness() {
@@ -155,10 +206,11 @@ class SetupWizardViewModel @Inject constructor(
             Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
         }.getOrDefault(false)
 
+        val (shizukuInstalled, _) = probePackageState("moe.shizuku.privileged.api")
         val (gmsInstalled, gmsEnabled) = probePackageState("com.google.android.gms")
         val (_, playEnabled) = probePackageState("com.android.vending")
+        val (microgInstalled, microgEnabled) = probePackageState(XiaomiSetupEngine.MICROG_USER_PKG)
         val (aaInstalled, aaEnabled) = probePackageState(XiaomiSetupEngine.ANDROID_AUTO_PKG)
-        val (carWithInstalled, _) = probePackageState(XiaomiSetupEngine.CARWITH_PKG)
 
         _uiState.update {
             it.copy(
@@ -174,20 +226,25 @@ class SetupWizardViewModel @Inject constructor(
                     devOptionsEnabled = devEnabled,
                     usbDebuggingEnabled = usbDebug,
                     wirelessDebuggingEnabled = wifiDebug,
+                    shizukuInstalledLocally = shizukuInstalled,
                     gmsInstalledLocally = gmsInstalled,
                     gmsEnabledLocally = gmsEnabled,
                     playStoreEnabledLocally = playEnabled,
+                    microgInstalledLocally = microgInstalled && microgEnabled,
                     androidAutoInstalled = aaInstalled && aaEnabled,
-                    carWithInstalled = carWithInstalled,
                 ),
             )
         }
     }
 
     private fun trySilentReconnectIfEligible() {
+        if (adbSession.isConnected || _uiState.value.isBusy) return
+        val shizukuSt = adbSession.refreshShizukuStatus()
+        val canBindShizuku = shizukuSt is ShizukuStatus.ReadyToBind || shizukuSt is ShizukuStatus.Bound
         val readiness = _uiState.value.localReadiness
-        if (!readiness.wifiConnected || !readiness.wirelessDebuggingEnabled) return
-        if (adbSession.isConnected || !adbSession.hasPairedHistory || _uiState.value.isBusy) return
+        val canReconnectAdb = readiness.wifiConnected && readiness.wirelessDebuggingEnabled && adbSession.hasPairedHistory
+
+        if (!canBindShizuku && !canReconnectAdb) return
         if (!silentConnectInFlight.compareAndSet(false, true)) return
 
         viewModelScope.launch {
@@ -203,9 +260,6 @@ class SetupWizardViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Returns `(installedForUser0, enabledForUser0)`.
-     */
     private fun probePackageState(pkg: String): Pair<Boolean, Boolean> {
         return runCatching {
             val pm = context.packageManager
@@ -218,7 +272,6 @@ class SetupWizardViewModel @Inject constructor(
             }
             true to (info.applicationInfo?.enabled ?: false)
         }.getOrElse {
-            // Check if present as dormant uninstalled system stub
             val stubPresent = runCatching {
                 val pm = context.packageManager
                 val stubFlags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
@@ -234,6 +287,69 @@ class SetupWizardViewModel @Inject constructor(
         }
     }
 
+    fun connectWithShizuku() {
+        val current = adbSession.refreshShizukuStatus()
+        when (current) {
+            is ShizukuStatus.PermissionRequired -> {
+                adbSession.requestShizukuPermission(
+                    onGranted = { bindShizukuNow() },
+                ).onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Could not request Shizuku permission.") }
+                }
+            }
+            is ShizukuStatus.ReadyToBind, is ShizukuStatus.Bound -> {
+                bindShizukuNow()
+            }
+            is ShizukuStatus.InstalledNotRunning -> {
+                _uiState.update {
+                    it.copy(errorMessage = "Shizuku is installed but not running yet. Tap 'Open Shizuku' to start it first.")
+                }
+            }
+            is ShizukuStatus.NotInstalled -> {
+                _uiState.update {
+                    it.copy(errorMessage = "Shizuku is not installed. Tap 'Get Shizuku' or use Wireless ADB below.")
+                }
+            }
+        }
+    }
+
+    private fun bindShizukuNow() {
+        runTask("Binding Shizuku UserService (uid=2000)…") {
+            adbSession.connectViaShizuku()
+                .onSuccess { conn ->
+                    _uiState.update {
+                        it.copy(feedbackMessage = "Connected via Shizuku (uid=${conn.shellUid}). Inspecting HyperOS…")
+                    }
+                    deepDiagnostics.runFullDiagnostics()
+                    refreshLocalReadiness()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Shizuku connection failed.") }
+                }
+        }
+    }
+
+    fun toggleShizukuFcmGuard(enabled: Boolean) {
+        runTask(if (enabled) "Starting Shizuku Millet/FCM Watchdog…" else "Stopping Millet/FCM Watchdog…") {
+            adbSession.setShizukuHyperOsFcmGuard(enabled)
+                .onSuccess { st ->
+                    _uiState.update {
+                        it.copy(
+                            shizukuStatus = st,
+                            feedbackMessage = if (st.fcmGuardActive) {
+                                "HyperOS Millet/Greezer Watchdog active in Shizuku daemon (repairs=${st.guardRepairCount})."
+                            } else {
+                                "Watchdog stopped."
+                            },
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to update Shizuku Watchdog.") }
+                }
+        }
+    }
+
     fun pairManually(host: String, portStr: String, code: String) {
         val port = portStr.trim().toIntOrNull()
         if (port == null || port !in 1..65535) {
@@ -244,7 +360,7 @@ class SetupWizardViewModel @Inject constructor(
         runTask("Pairing $effectiveHost:$port…") {
             adbSession.pairAndConnect(effectiveHost, port, code)
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Paired & connected (uid=${conn.shellUid}). Inspecting ROM…") }
+                    _uiState.update { it.copy(feedbackMessage = "Paired & connected (uid=${conn.shellUid}). Inspecting HyperOS…") }
                     deepDiagnostics.runFullDiagnostics()
                     refreshLocalReadiness()
                 }
@@ -258,7 +374,7 @@ class SetupWizardViewModel @Inject constructor(
         runTask("Scanning Wireless ADB…") {
             adbSession.autoConnect()
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid} @ ${conn.host}:${conn.port}). Inspecting ROM…") }
+                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid} @ ${conn.host}:${conn.port}). Inspecting HyperOS…") }
                     deepDiagnostics.runFullDiagnostics()
                     refreshLocalReadiness()
                 }
@@ -278,7 +394,7 @@ class SetupWizardViewModel @Inject constructor(
         runTask("Connecting to $effectiveHost:$port…") {
             adbSession.connectManual(effectiveHost, port)
                 .onSuccess { conn ->
-                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid}). Inspecting ROM…") }
+                    _uiState.update { it.copy(feedbackMessage = "Connected (uid=${conn.shellUid}). Inspecting HyperOS…") }
                     deepDiagnostics.runFullDiagnostics()
                     refreshLocalReadiness()
                 }
@@ -288,40 +404,115 @@ class SetupWizardViewModel @Inject constructor(
         }
     }
 
-    fun disconnectAdb() {
-        runTask("Disconnecting ADB…") {
+    fun disconnectPrivilege() {
+        runTask("Disconnecting session…") {
             adbSession.disconnect()
-            _uiState.update { it.copy(feedbackMessage = "ADB disconnected.") }
+            _uiState.update { it.copy(feedbackMessage = "Session disconnected.") }
         }
     }
 
-    fun runStep2EnableGms() {
-        runTask("Enabling native GMS, GSF & Google Play Store via ADB…") {
-            setupEngine.enableNativeGmsAndVerify()
-                .onSuccess { outcome ->
-                    applyOutcomeFeedback(
-                        outcome = outcome,
-                        customSuccess = "Google Basic Services & Play Store enabled (${outcome.actionReport.successCount} commands applied).",
-                    )
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to enable GMS.") }
-                }
-        }
-    }
-
-    fun runStep3ConfigureAndroidAuto() {
-        runTask("Granting Android Auto permissions & HyperOS background rules…") {
-            setupEngine.configureAndroidAutoAndVerify()
+    fun runUnblockFcmAndCorePlay() {
+        runTask("Unfreezing HyperOS Millet/Greezer, waking Core Play & reconnecting FCM…") {
+            setupEngine.unblockHyperOsFcmAndCorePlay()
                 .onSuccess { outcome ->
                     val ver = outcome.verificationReport
                     applyOutcomeFeedback(
                         outcome = outcome,
-                        customSuccess = "Configured Android Auto: ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} runtime permissions verified by OS.",
+                        customSuccess = "Unblocked HyperOS Millet/Greezer & Core Play (${outcome.actionReport.successCount} rules applied · FCM=${if (ver.fcmStatus.connected) "CONNECTED" else ver.fcmStatus.endpointSummary}).",
                     )
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message ?: "Android Auto configuration failed.") }
+                    _uiState.update { it.copy(errorMessage = err.message ?: "FCM & Core Play unblocking failed.") }
+                }
+        }
+    }
+
+    fun runInstallAndConfigureMicrog() {
+        val flavor = _uiState.value.recommendedMicrogFlavor
+        runTask("Downloading & installing official microG (${flavor.name})…") {
+            microgInstaller.downloadAndInstallMicrog(
+                flavor = flavor,
+                onStatus = { status -> _uiState.update { it.copy(busyMessage = status) } },
+            )
+                .onSuccess { res ->
+                    if (res.requiresInstallViaUsbToggle) {
+                        _uiState.update {
+                            it.copy(errorMessage = "Xiaomi blocked package install: Turn ON 'Install via USB' in Developer Options and retry.")
+                        }
+                        return@onSuccess
+                    }
+                    val targetPkg = if (flavor == MicrogInstallFlavor.FULL_REPLACEMENT_HW) {
+                        "com.google.android.gms"
+                    } else {
+                        XiaomiSetupEngine.MICROG_USER_PKG
+                    }
+                    _uiState.update { it.copy(busyMessage = "Granting microG permissions & Millet exemptions…") }
+                    setupEngine.configureMicrogEnvironment(targetPkg)
+                        .onSuccess { outcome ->
+                            applyOutcomeFeedback(
+                                outcome = outcome,
+                                customSuccess = "Installed & configured microG ${res.versionTag} (${res.installedPackages.joinToString()}).",
+                            )
+                        }
+                        .onFailure { err ->
+                            _uiState.update { it.copy(errorMessage = err.message ?: "microG installed, but permission grant failed.") }
+                        }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "microG download/install failed.") }
+                }
+        }
+    }
+
+    fun runDeepAndroidAutoInjection() {
+        val carMac = _uiState.value.selectedCarBluetoothMac.takeIf { it.isNotBlank() }
+        runTask("Injecting Android Auto permissions, Role Bypass, CN Overlay & CDM Association…") {
+            setupEngine.injectDeepAndroidAutoProjection(carMac)
+                .onSuccess { outcome ->
+                    val ver = outcome.verificationReport
+                    val roleNote = if (ver.isAutomotiveRoleHeld) "Role=GRANTED" else "Role=probed"
+                    applyOutcomeFeedback(
+                        outcome = outcome,
+                        customSuccess = "Android Auto configured: ${ver.aaGrantedPermissionsCount}/${ver.aaExpectedPermissionsCount} perms · Millet=OK · $roleNote.",
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Android Auto deep setup failed.") }
+                }
+        }
+    }
+
+    fun runCleanDualAppsUser999() {
+        runTask("Removing conflicting User 999 (Dual Apps) clones…") {
+            setupEngine.cleanDualAppsConflictUser999()
+                .onSuccess { report ->
+                    _uiState.update {
+                        it.copy(
+                            lastActionReport = report,
+                            feedbackMessage = "Cleaned Dual Apps (User 999) clones.",
+                        )
+                    }
+                    deepDiagnostics.runFullDiagnostics()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Failed to clean User 999 clones.") }
+                }
+        }
+    }
+
+    fun runResetUsbCarHandshake() {
+        runTask("Resetting Android Auto USB / Companion handshake…") {
+            setupEngine.resetUsbAndCarHandshakeState()
+                .onSuccess { report ->
+                    _uiState.update {
+                        it.copy(
+                            lastActionReport = report,
+                            feedbackMessage = "Reset Android Auto session & refreshed CompanionDevice cache. Re-plug USB cable to car.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Reset failed.") }
                 }
         }
     }
@@ -340,19 +531,21 @@ class SetupWizardViewModel @Inject constructor(
                 },
             )
         }
+        adbSession.refreshShizukuStatus()
         refreshLocalReadiness()
     }
 
     fun runVerificationOnly() {
-        runTask("Querying real OS state via ADB…") {
+        runTask("Inspecting HyperOS, Millet/FCM, microG & Android Auto state…") {
             deepDiagnostics.runFullDiagnostics()
                 .onSuccess { report ->
                     _uiState.update {
                         it.copy(
                             deepReport = report,
-                            feedbackMessage = "OS state verified (GMS=${report.gmsStatus.isEnabled}, AA perms=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount}).",
+                            feedbackMessage = "Verified: GMS=${report.gmsStatus.isEnabled} · FCM=${report.fcmStatus.connected} · AA perms=${report.aaGrantedPermissionsCount}/${report.aaExpectedPermissionsCount}.",
                         )
                     }
+                    adbSession.refreshShizukuStatus()
                     refreshLocalReadiness()
                 }
                 .onFailure { err ->
@@ -369,22 +562,22 @@ class SetupWizardViewModel @Inject constructor(
         }
     }
 
-    fun launchCarWith() {
-        runTask("Opening Xiaomi CarWith…") {
-            setupEngine.launchXiaomiCarWith()
+    fun launchMicrogSettings() {
+        runTask("Opening microG Settings…") {
+            setupEngine.launchMicrogSettings()
                 .onSuccess { msg -> _uiState.update { it.copy(feedbackMessage = msg) } }
-                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Could not open CarWith.") } }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message ?: "Could not open microG Settings.") } }
         }
     }
 
     fun rollbackChanges() {
-        runTask("Reverting ADB changes…") {
+        runTask("Reverting system settings…") {
             setupEngine.rollbackChanges()
                 .onSuccess { report ->
                     _uiState.update {
                         it.copy(
                             lastActionReport = report,
-                            feedbackMessage = "Reverted ${report.successCount} ADB settings.",
+                            feedbackMessage = "Reverted ${report.successCount} settings.",
                         )
                     }
                     deepDiagnostics.runFullDiagnostics()
@@ -405,7 +598,7 @@ class SetupWizardViewModel @Inject constructor(
                         it.copy(
                             stagedApks = staged,
                             installOutcome = null,
-                            feedbackMessage = "Verified ${staged.size} APK file(s). Tap Install via ADB.",
+                            feedbackMessage = "Verified ${staged.size} APK file(s). Tap Install via Shizuku/ADB.",
                         )
                     }
                 }
@@ -421,7 +614,7 @@ class SetupWizardViewModel @Inject constructor(
             _uiState.update { it.copy(errorMessage = "Select APK file(s) first.") }
             return
         }
-        runTask("Installing via ADB (installer=com.android.vending)…") {
+        runTask("Installing via Shizuku/ADB (installer=com.android.vending)…") {
             installer.installViaAdb(
                 apks = apks,
                 onStatus = { status -> _uiState.update { it.copy(busyMessage = status) } },

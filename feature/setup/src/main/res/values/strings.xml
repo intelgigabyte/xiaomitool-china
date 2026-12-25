@@ -2,23 +2,36 @@
 <resources>
     <string name="cc_title">Control Center</string>
 
-    <string name="cc_adb_disconnected">ADB Offline</string>
+    <string name="cc_adb_disconnected">Offline</string>
     <string name="cc_adb_listening">Scanning port…</string>
     <string name="cc_adb_pairing_found">Port %1$d ready</string>
     <string name="cc_adb_connecting">Connecting…</string>
     <string name="cc_adb_connected">ADB uid=%1$d</string>
-    <string name="cc_adb_error">ADB Error</string>
+    <string name="cc_shizuku_connected">SHIZUKU uid=%1$d</string>
+    <string name="cc_adb_error">Connection Error</string>
 
-    <string name="cc_step1_title">Connect Wireless ADB</string>
-    <string name="cc_step1_connected_summary">Connected to %1$s:%2$d as shell uid=%3$d.</string>
+    <string name="cc_step1_title">Shizuku or Wireless ADB (No Root)</string>
+    <string name="cc_step1_connected_summary">Active session via %1$s (uid=%2$d).</string>
+
+    <string name="cc_shizuku_panel_title">Shizuku Bridge (RikkaApps/Shizuku)</string>
+    <string name="cc_shizuku_ready_desc">Shizuku is running! Connect in 1 tap to launch our uid=2000 daemon and HyperOS Millet/FCM Watchdog without Wireless ADB pairing.</string>
+    <string name="cc_shizuku_not_running_desc">Shizuku is installed on this phone, but its service is stopped. Open Shizuku to start it, or use built-in Wireless ADB below.</string>
+    <string name="cc_shizuku_missing_desc">Install Shizuku for persistent background daemon protection, or use built-in Wireless ADB below.</string>
+    <string name="cc_shizuku_watchdog_title">Millet / Greezer FCM Watchdog Daemon</string>
+    <string name="cc_shizuku_watchdog_desc">Auto-repairs MILLET_NO_RESTRICT_APP when HyperOS PowerKeeper overwrites it (repairs: %1$d).</string>
+    <string name="cc_btn_connect_shizuku">Connect via Shizuku (1-Tap)</string>
+    <string name="cc_btn_open_shizuku">Open Shizuku App</string>
+    <string name="cc_btn_get_shizuku">Get Shizuku</string>
+
+    <string name="cc_wireless_adb_section_toggle">Built-in On-Device Wireless ADB</string>
     <string name="cc_toggle_dev">Dev Options</string>
     <string name="cc_toggle_usb">USB Debug</string>
     <string name="cc_toggle_wifi_dbg">Wireless Debug</string>
     <string name="cc_toggle_wifi">Wi-Fi</string>
     <string name="cc_state_on">ON</string>
     <string name="cc_state_off">OFF</string>
-    <string name="cc_xiaomi_security_hint">1. In Developer Options, enable Wireless debugging, Install via USB, and USB debugging (Security settings) (requires Mi Account + SIM).\n2. Tap Pair Wireless ADB below -> tap "Pair device with pairing code" -> enter the 6-digit code in the notification.</string>
-    <string name="cc_xiaomi_security_blocked_warn">Warning: "USB debugging (Security settings)" is currently OFF. Turn it ON in Developer Options so ADB can grant permissions.</string>
+    <string name="cc_xiaomi_security_hint">1. In Developer Options, enable Wireless debugging, Install via USB, and USB debugging (Security settings) (Mi Account + SIM).\n2. Tap Pair Wireless ADB -> tap "Pair device with pairing code" -> enter the 6-digit code in the notification.</string>
+    <string name="cc_xiaomi_security_blocked_warn">Warning: "USB debugging (Security settings)" is OFF. Turn it ON in Developer Options so Shizuku/ADB can modify system permissions.</string>
     <string name="cc_btn_pair_adb">Pair Wireless ADB (Notification)</string>
     <string name="cc_btn_auto_connect">Auto-Connect</string>
     <string name="cc_btn_open_dev">Developer Options</string>
@@ -27,62 +40,61 @@
     <string name="cc_btn_open_autostart">MIUI Autostart</string>
     <string name="cc_btn_refresh">Refresh</string>
     <string name="cc_manual_pair_toggle">Split-Screen Manual Pair / Connect</string>
-    <string name="cc_manual_pair_hint">Use split-screen if notification reply is hidden: copy the Port and 6-digit code from Wireless Debugging. Host IP is auto-detected from your Wi-Fi.</string>
-    <string name="cc_host_label">Host IP</string>
+    <string name="cc_manual_pair_hint">Use split-screen if HyperOS hides notification reply: copy Port and 6-digit code from Wireless Debugging. Wi-Fi IP is auto-filled.</string>
+    <string name="cc_host_label">Wi-Fi IP</string>
     <string name="cc_port_label">Port</string>
     <string name="cc_code_label">6-digit code</string>
     <string name="cc_btn_pair">Pair &amp; Connect</string>
     <string name="cc_btn_connect">Connect Only</string>
 
-    <string name="cc_step2_title">Enable Native Google Services</string>
-    <string name="cc_step2_desc">Xiaomi &amp; Redmi China ROMs include official Google Play Services (GMS) in /product/priv-app, hidden by default. Enable and whitelist GMS, GSF, and Play Store first.</string>
-    <string name="cc_step2_btn_enable">Enable &amp; Optimize Native GMS</string>
+    <string name="cc_step2_title">Unblock HyperOS FCM &amp; Core Play</string>
+    <string name="cc_step2_desc">HyperOS China freezes Google Play Services and cuts FCM push sockets (ERR_IO_FIN) via Greezer/Millet/PowerKeeper. This unfreezes Core Play, pins GMS + Android Auto inside MILLET_NO_RESTRICT_APP, disables Greezer GMS throttling, and reconnects FCM port 5228.</string>
+    <string name="cc_step2_btn_unblock">Unfreeze Core Play &amp; Unlock FCM 5228</string>
     <string name="cc_step2_btn_open_play">Open Play Store</string>
-    <string name="cc_badge_gms_active">ACTIVE</string>
-    <string name="cc_badge_gms_dormant">DORMANT</string>
+    <string name="cc_badge_fcm_unblocked">UNBLOCKED</string>
+    <string name="cc_badge_fcm_frozen">THROTTLED</string>
 
-    <string name="cc_step3_title">Android Auto Permissions &amp; Rules</string>
-    <string name="cc_step3_install_first_desc">Android Auto is not installed yet. After enabling Google Play in Step 2, install official Android Auto from Play Store (or use the APK installer below), then return here to grant system permissions.</string>
-    <string name="cc_step3_configure_desc">Grants all 15 runtime permissions, unlocks Android 13–17 Restricted Settings, enables Notification Listener, and whitelists Android Auto from HyperOS background killing.</string>
-    <string name="cc_step3_dual_apps_warn">Xiaomi Dual Apps (User 999) has a cloned Google Maps/Android Auto package — remove the clone in Dual Apps settings to prevent USB projection crashes.</string>
-    <string name="cc_step3_btn_grant_aa">Grant All Permissions &amp; HyperOS Rules</string>
+    <string name="cc_step3_microg_title">microG Alternative (microg/GmsCore)</string>
+    <string name="cc_step3_microg_desc_user">Downloads &amp; installs official microG Services (org.microg.gms user flavor) via Shizuku/ADB alongside stock China GMS to provide independent uncensored FCM Push (McsService) and Location modules.</string>
+    <string name="cc_step3_microg_desc_hw">No Google-locked GMS stub detected: downloads &amp; installs full microG GmsCore + Companion (PlayGearheadService) directly via Shizuku/ADB.</string>
+    <string name="cc_step3_btn_install_microg">Download &amp; Configure microG</string>
+    <string name="cc_step3_btn_open_microg">microG Settings</string>
+    <string name="cc_badge_microg_installed">ACTIVE</string>
+    <string name="cc_badge_microg_optional">OPTIONAL</string>
+
+    <string name="cc_step4_aa_title">Deep Android Auto System Injection</string>
+    <string name="cc_step4_install_first_desc">Android Auto is not installed yet. Unlock Core Play in Step 2, install Android Auto from Google Play (or use the APK/APKM installer below), then return here for deep system injection.</string>
+    <string name="cc_step4_deep_desc">Executes non-root uid=2000 interventions: Role Qualification Bypass + SYSTEM_AUTOMOTIVE_PROJECTION role grant, mutable CN overlay disable, CompanionDevice car Bluetooth association, Play Store installer binding, all 15+3 permissions, and Millet freeze exemption.</string>
+    <string name="cc_car_bt_pick_label">Car Bluetooth for CompanionDevice Projection:</string>
+    <string name="cc_step4_dual_apps_warn">Dual Apps (User 999) has a cloned Google Maps/Android Auto instance that hijacks USB AOA car handshakes.</string>
+    <string name="cc_btn_clean_dual_apps">Clean User 999 Dual-Apps Conflict</string>
+    <string name="cc_step4_btn_inject_aa">Inject Permissions, Role Bypass &amp; Car CDM</string>
+    <string name="cc_btn_reset_usb">Reset USB / Car Handshake</string>
     <string name="cc_badge_aa_not_installed">NOT INSTALLED</string>
 
     <string name="cc_btn_reverify">Re-Verify OS</string>
     <string name="cc_btn_open_aa">AA Settings</string>
     <string name="cc_btn_install_aa_store">Get Android Auto on Google Play</string>
 
-    <string name="cc_step4_title">Car Head-Unit Error 22 Check</string>
-    <string name="cc_badge_error22_locked">CN ROM LOCKED</string>
-    <string name="cc_check_gms_priv">Privileged GMS (/product/priv-app)</string>
-    <string name="cc_check_aa_priv">Android Auto in /product/priv-app</string>
-    <string name="cc_check_auto_role">Role SYSTEM_AUTOMOTIVE_PROJECTION</string>
-
     <string name="cc_status_verified">READY</string>
     <string name="cc_status_action">ACTION</string>
-    <string name="cc_status_blocked">BLOCKED</string>
-    <string name="cc_status_pending">PENDING</string>
 
-    <string name="cc_verdict_ready_body">Both GMS and Android Auto are installed as privileged system apps. Car head-unit projection is fully supported on this ROM.</string>
-    <string name="cc_verdict_cn_body">Why Error 22 happens on stock CN ROM: ADB (uid=2000) activates full Google Play, Google Maps, GPS, and Android Auto app permissions, but a locked bootloader keeps /product read-only (dm-verity). User-installed Android Auto lives in /data/app, so Android system_server blocks the SYSTEM_AUTOMOTIVE_PROJECTION role (systemOnly="true") and 11 privileged car-projection permissions (patching/re-signing the APK breaks Google cert checks and still fails system_server).\n\n• Stay on locked bootloader: use Xiaomi CarWith below or an external Carlinkit / Android AI Box.\n• Run Android Auto directly on car screen: unlock bootloader -> flash Xiaomi.eu / Global ROM, or root (Magisk/KernelSU) + aa4mg + AARoleFix.</string>
-    <string name="cc_verdict_no_gms_body">No privileged GMS was found in /system or /product. microG cannot spoof Google signatures on stock HyperOS CN without root. Unlocking the bootloader for Xiaomi.eu / Global ROM or using Xiaomi CarWith is required.</string>
-    <string name="cc_btn_open_carwith">Open Xiaomi CarWith</string>
     <string name="cc_btn_share_report">Share Report</string>
-    <string name="cc_btn_rollback">Revert ADB Changes</string>
-    <string name="cc_rollback_title">Revert ADB changes?</string>
-    <string name="cc_rollback_body">Resets Doze whitelists and AppOps configured by XiaomiTool China. No Xiaomi system packages are modified.</string>
+    <string name="cc_btn_rollback">Revert Changes</string>
+    <string name="cc_rollback_title">Revert Shizuku / ADB changes?</string>
+    <string name="cc_rollback_body">Stops the Millet Watchdog and resets Doze whitelists, role bypass flag, and AppOps configured by XiaomiTool China.</string>
     <string name="cc_confirm">Confirm</string>
     <string name="cc_cancel">Cancel</string>
 
-    <string name="cc_last_commands_toggle">Last ADB Batch (%1$d/%2$d applied)</string>
-    <string name="cc_adv_installer_toggle">Advanced: Install Local APK / Split-APK (.apkm/.apks)</string>
-    <string name="cc_adv_installer_desc">Fallback when Google Play is unavailable. Installs official .apk/.apkm/.apks/.xapk via ADB (installer=com.android.vending) with SHA-256 and Google signature verification.</string>
+    <string name="cc_last_commands_toggle">Last Command Batch (%1$d/%2$d applied)</string>
+    <string name="cc_adv_installer_toggle">Local APK / Split-APK Installer (.apkm/.apks)</string>
+    <string name="cc_adv_installer_desc">Installs .apk/.apkm/.apks/.xapk via Shizuku or Wireless ADB (installer=com.android.vending) with SHA-256 and Google signature verification.</string>
     <string name="cc_adv_pick_apk">Select APK / Bundle File</string>
-    <string name="cc_adv_install_adb">Install via ADB</string>
+    <string name="cc_adv_install_adb">Install via Shizuku / ADB</string>
     <string name="cc_signer_google">Official Google signature</string>
-    <string name="cc_signer_other">Non-Google signer</string>
+    <string name="cc_signer_other">Third-party / microG signer</string>
 
-    <string name="cc_console_title">Live ADB Console (%1$d)</string>
-    <string name="cc_console_empty">No ADB commands executed yet.</string>
+    <string name="cc_console_title">Live Shizuku / ADB Console (%1$d)</string>
+    <string name="cc_console_empty">No commands executed yet.</string>
     <string name="cc_console_clear">Clear</string>
 </resources>
