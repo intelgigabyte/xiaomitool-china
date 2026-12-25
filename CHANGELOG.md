@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Bundled Offline Xiaomi microG, Clean-Room AA Role Overlay & Dependency Stubs:**
+  - Reverse-engineered `AARoleFix`, `aa4mg`, and `MicroG-Xiaomi` into a 100% non-root `uid=2000` architecture: added `prepareBundledPayloads` Gradle build pipeline that compiles clean-room signed APKs (`xiaomitool-aa-role-overlay.apk`, `xiaomitool-tts-stub.apk`, `xiaomitool-velvet-stub.apk`) from XML sources in `payloads/` via `aapt2` + `apksigner` and bundles SHA-256-verified Apache-2.0 Xiaomi-compatible microG (`app.revanced.android.gms` `v0.3.13.2.250932-hw`) into `assets/payloads/` for 100% offline installation with zero `INSTALL_FAILED_UID_CHANGED` conflict.
+  - Added `XiaomiToolStandaloneDaemon` (`:core:server` `app_process` entry point) so Wireless ADB sessions also launch a persistent `uid=2000` Millet/FCM background watchdog even when Shizuku is not installed.
+  - Added 1-tap Play Store installer origin re-binding (`pm install -r -d --bypass-low-target-sdk-block -i com.android.vending <on_device_splits>`) for Android Auto, Google Maps, and sideloaded 3rd-party car apps (VietMap, Navitel, Fermata, Waze, Spotify, YouTube Music, Zing MP3).
+
+### Fixed
+- **Real-Device HyperOS China Bug Fixes (Verified from Live Hardware Telemetry):**
+  - Eliminated `INSTALL_FAILED_UID_CHANGED: Package com.google.android.gms attempting to rejoin <nothing>` by switching microG deployment to Xiaomi-compatible `app.revanced.android.gms` (isolated from stock HyperOS `sharedUserId="com.google.uid.shared"`).
+  - Eliminated `cmd package unhide` `PermissionEnforcer` `SecurityException`, guarded `dumpsys greezer IM GMS disable` behind live `mGmsLimitEnabled == true` detection to prevent `Transaction failed on small parcel`, and replaced `pm set-installer` (`Caller does not have same cert as new installer package com.android.vending`) with in-place split re-installation via `pm install -r -d -i com.android.vending`.
+  - Fixed `DiagnosticsParser.parseGmsDumpsys` to detect `UPDATED_SYSTEM_APP` + `/priv-app/` in `Hidden system packages:` so Step 2 turns green (`UNBLOCKED` / `ĐÃ MỞ KHÓA`) once `Millet` exemptions and `FCM 5228: CONNECTED` are verified, and widened Step 1 action buttons so Vietnamese labels never truncate.
+
+### Added
 - **Non-Root Shizuku Daemon, HyperOS FCM/Greezer Unblocker & microG Suite:**
   - Integrated `dev.rikka.shizuku:api:13.1.5` and `dev.rikka.shizuku:provider:13.1.5` with `XiaomiToolUserService` (`:core:server`, `uid=2000` Binder `UserService` + 128 KB chunked binary installer + background Millet/Greezer FCM Watchdog daemon) unified in `AdbSessionRepository`.
   - Implemented HyperOS China Core Play & FCM unblocking (`Settings.System` `MILLET_NO_RESTRICT_APP` merge, `dumpsys greezer IM GMS disable`, `cmd netpolicy add restrict-background-whitelist`, live `GcmService`/`McsService` port 5228 socket telemetry, and `cn.google.services` detection).
